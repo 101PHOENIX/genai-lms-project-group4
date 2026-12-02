@@ -5,6 +5,7 @@ Always record the KPI that moved and link the `baselines/<label>/summary.json` w
 
 | Date | Team | Artifact | Version | Change | KPI before → after | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-02 | 5 | Live object images (Cloudflare Workers AI) | — | Benchmarked `flux-2-klein-4b`, `flux-2-klein-9b`, `flux-1-schnell` on 5 objects each; chose klein-4b | success 4/5 · 5/5 · 3/5; p50 5.3 · 6.2 · 3.8 s; est. neurons/image ~26 · ~1,364 · ~58 | `baselines/20261202-1740-images-cloudflare/`, PROMPT_LOG P-006 |
 | 2026-11-25 | 5 | audit_case.py | v0 | Design-audit KPIs from the jury self-critique: solver (min actions to prove the culprit), exact P(enough actions in 7 rolls), culprit margin, filter-risk and derivative-host checks | v1 runs: solvable 3/5, singles out culprit 2/5 | `python tools/audit_case.py baselines/baseline-v1-pollinations/run*.txt`, `docs/self_critique_jury.pdf` |
 | 2026-11-25 | 5 | Pollinations images | — | Re-run of the image benchmark | success 2/6 → 6/11 (then server-wide 503s) | `baselines/20261125-1331-images/`, `baselines/_v1_images.log` |
 | 2026-11-25 | 1 | Master System Prompt | v1 (measured) | 5 runs, `--retry` | JSON 4/5 → 3/5, logic 0/5 → 0/5; missing NPC secrets 3/5 → 0/5, false clue → killer 2/5 → 0/5, truncation 1/5 → 2/5 | `baselines/baseline-v1-pollinations/`, `baselines/_v1_llm.log`, PROMPT_LOG P-003 |

@@ -94,6 +94,16 @@ Validating at the schema level fails loudly instead of corrupting game state.
 **Reason:** Feeding back the exact validator messages turns a vague "try again" into a targeted fix, and costs one extra call only on failure. Its weak spot is truncation: the repaired answer is as long as the first one.
 **Result:** Too few retries so far to give a rate.
 
+### P-006 · images · Jesús V. · 2026-12-02
+**Goal:** Pick the model for live object images: when an NPC reply mentions an object (a button, a key), the game shows a picture of it in the evidence style.
+**Model / settings:** Cloudflare Workers AI free tier (10,000 neurons/day): `flux-2-klein-4b`, `flux-2-klein-9b` (multipart, 512×512, fixed seed per object), `flux-1-schnell` (JSON, 4 steps). One pass, 5 objects per model, interleaved. `tools/benchmark_cf_images.py`.
+**Prompt:** The P-004 evidence style prefix and suffix around a one-line object description, e.g. *"…Close-up top-down view of* a red emergency button on a metal wall panel *, dramatic spotlight from above…"*
+**Output:** klein-4b 4/5, p50 5.3 s (4.3–7.0 s); klein-9b 5/5, p50 6.2 s (5.5–6.9 s); schnell 3/5, p50 3.8 s (2.8–7.4 s). Side-by-side sheet in `baselines/20261202-1740-images-cloudflare/index.html`.
+**Problem:** All three failures were the provider's content filter on harmless objects. schnell refused *"a brass dormitory key with a numbered paper tag"* and *"a smartphone with a cracked screen lying on tiles"* as "Input prompt contains NSFW content"; klein-4b generated the smartphone and then blocked its own output ("Your output has been flagged"). No model is under 3 s. klein-9b has the best detail (legible tag number, cracked glass) but its price is per megapixel: about 1,364 neurons per image against about 26 for klein-4b, so roughly 7 images a day on the free tier.
+**Change:** Chose `flux-2-klein-4b` for live generation, behind a pregenerated object catalog and a cache by object name. Generation starts when the NPC reply arrives, while the player reads it. A filter refusal gets one retry with another seed, then the generic fallback image.
+**Reason:** Cost decides between the two klein models: same style family, 9b one image better out of five, but about 50× the neurons. schnell is fastest, yet the filter refused 2 of 5 harmless prompts and its style matches the evidence art least. Latency of 4–7 s rules out blocking on the image, so the catalog and the early start carry the experience and live generation covers only objects outside the catalog.
+**Result:** One pass of 5 images per model: latencies are indicative, and the 1 s gap between klein-4b and 9b is within that noise. Per-model neuron figures are estimates from the pricing table. The dashboard showed 7.75k neurons used that day against 7,236 estimated for the run: total only, not split by model, and it may include the flagged klein-4b generation.
+
 ---
 
 ## Model limitations encountered
@@ -115,6 +125,8 @@ This feeds a second criterion:
 | 4 | Image style drifts and adds watermarks | Pollinations baseline 11-23 | Fixed style prefix/suffix, `nologo=true`, fixed seed (P-004) |
 | 5 | Image filters refuse violent words | Crime-scene prompts | Banned word list + visual-novel substitutes, enforced by the validator |
 | 6 | Free image tier: 1 img / 45 s per IP + 503 outages | Live images | `LiveImageQueue` prefetch + timeout + offline fallback |
+| 7 | Content filters refuse harmless objects ("dormitory key", "cracked smartphone") as NSFW, on the prompt or on the generated image | Cloudflare benchmark: 2/5 schnell, 1/5 klein-4b | Pregenerated catalog first; one retry with a new seed; generic fallback image (P-006) |
+| 8 | Live image latency 4–7 s on every free model tested | Cloudflare benchmark, all three models | Start generation as soon as the NPC reply arrives; cache by object name (P-006) |
 
 ---
 
