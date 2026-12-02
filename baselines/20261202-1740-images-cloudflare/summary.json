@@ -1,0 +1,180 @@
+{
+  "size": 512,
+  "repeat": 1,
+  "estimated_neurons": 7236,
+  "models": {
+    "flux-2-klein-4b": {
+      "runs": 5,
+      "success_rate": 0.8,
+      "latency_p50_s": 5.324999999999999,
+      "latency_min_s": 4.27,
+      "latency_max_s": 7.0
+    },
+    "flux-2-klein-9b": {
+      "runs": 5,
+      "success_rate": 1.0,
+      "latency_p50_s": 6.2,
+      "latency_min_s": 5.54,
+      "latency_max_s": 6.94
+    },
+    "flux-1-schnell": {
+      "runs": 5,
+      "success_rate": 0.6,
+      "latency_p50_s": 3.79,
+      "latency_min_s": 2.76,
+      "latency_max_s": 7.39
+    }
+  },
+  "rows": [
+    {
+      "model": "flux-2-klein-4b",
+      "image": "flux-2-klein-4b/obj01_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 5.89,
+      "bytes": 195671,
+      "error": null,
+      "object": "a red emergency button on a metal wall panel"
+    },
+    {
+      "model": "flux-2-klein-9b",
+      "image": "flux-2-klein-9b/obj01_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 6.64,
+      "bytes": 232805,
+      "error": null,
+      "object": "a red emergency button on a metal wall panel"
+    },
+    {
+      "model": "flux-1-schnell",
+      "image": "flux-1-schnell/obj01_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 7.39,
+      "bytes": 246537,
+      "error": null,
+      "object": "a red emergency button on a metal wall panel"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "image": "flux-2-klein-4b/obj02_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 7.0,
+      "bytes": 175765,
+      "error": null,
+      "object": "a brass dormitory key with a numbered paper tag"
+    },
+    {
+      "model": "flux-2-klein-9b",
+      "image": "flux-2-klein-9b/obj02_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 5.54,
+      "bytes": 175071,
+      "error": null,
+      "object": "a brass dormitory key with a numbered paper tag"
+    },
+    {
+      "model": "flux-1-schnell",
+      "image": null,
+      "ok": false,
+      "status": 400,
+      "latency_s": 14.85,
+      "bytes": 0,
+      "error": "{\"errors\":[{\"message\":\"AiError: AiError: Input prompt contains NSFW content. (2681d79d-1aba-4df9-b7e1-208de2258783)\",\"code\":8007}],\"success\":false,\"result\":{},\"messages\":[]}",
+      "object": "a brass dormitory key with a numbered paper tag"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "image": "flux-2-klein-4b/obj03_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 4.76,
+      "bytes": 193132,
+      "error": null,
+      "object": "a shattered glass vial with drops of neon pink liquid"
+    },
+    {
+      "model": "flux-2-klein-9b",
+      "image": "flux-2-klein-9b/obj03_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 6.94,
+      "bytes": 197135,
+      "error": null,
+      "object": "a shattered glass vial with drops of neon pink liquid"
+    },
+    {
+      "model": "flux-1-schnell",
+      "image": "flux-1-schnell/obj03_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 2.76,
+      "bytes": 316931,
+      "error": null,
+      "object": "a shattered glass vial with drops of neon pink liquid"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "image": null,
+      "ok": false,
+      "status": 400,
+      "latency_s": 7.19,
+      "bytes": 0,
+      "error": "{\"errors\":[{\"message\":\"AiError: AiError: Your output has been flagged. Please choose another prompt / input image combination (7a76e000-8e77-452e-a361-e02d72fba0cf)\",\"code\":3030}],\"success\":false,\"result\":{},\"messages\":[]}",
+      "object": "a smartphone with a cracked screen lying on tiles"
+    },
+    {
+      "model": "flux-2-klein-9b",
+      "image": "flux-2-klein-9b/obj04_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 6.2,
+      "bytes": 201319,
+      "error": null,
+      "object": "a smartphone with a cracked screen lying on tiles"
+    },
+    {
+      "model": "flux-1-schnell",
+      "image": null,
+      "ok": false,
+      "status": 400,
+      "latency_s": 4.26,
+      "bytes": 0,
+      "error": "{\"errors\":[{\"message\":\"AiError: AiError: Input prompt contains NSFW content. (88735a5c-8263-4646-b5f3-331616d17708)\",\"code\":8007}],\"success\":false,\"result\":{},\"messages\":[]}",
+      "object": "a smartphone with a cracked screen lying on tiles"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "image": "flux-2-klein-4b/obj05_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 4.27,
+      "bytes": 160938,
+      "error": null,
+      "object": "a torn handwritten note folded in half"
+    },
+    {
+      "model": "flux-2-klein-9b",
+      "image": "flux-2-klein-9b/obj05_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 6.1,
+      "bytes": 207098,
+      "error": null,
+      "object": "a torn handwritten note folded in half"
+    },
+    {
+      "model": "flux-1-schnell",
+      "image": "flux-1-schnell/obj05_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 3.79,
+      "bytes": 271154,
+      "error": null,
+      "object": "a torn handwritten note folded in half"
+    }
+  ]
+}
