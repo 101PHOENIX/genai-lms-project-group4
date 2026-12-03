@@ -1,0 +1,288 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+
+namespace MysteryGame.Core.Llm
+{
+    /// <summary>
+    /// The real Game Master: generates the hidden Case File (narrative/master_system_prompt.md) and answers
+    /// every Detective action (narrative/action_system_prompt.md) through an LLM.
+    ///
+    /// Safety net, in order:
+    ///   1. every case is repaired + validated (CaseValidator); invalid -> one retry with the errors listed
+    ///      (same protocol as tools/benchmark_llm.py --retry); still unplayable -> offline MockGameMaster case.
+    ///   2. the ENGINE decides which clues an action may reveal (<see cref="ClueAccess"/>); the LLM only picks
+    ///      among them, so it can't hand out skill-locked or far-away evidence.
+    ///   3. "who is the killer?" never reaches the LLM; a culprit's confession or an NPC naming the culprit
+    ///      is replaced by the offline answer.
+    ///   4. any network / JSON failure -> offline answer, so the game never stalls.
+    /// </summary>
+    public sealed class LlmGameMaster : ICaseGenerator, IGameMaster
+    {
+        private readonly LlmClient _client;        // plot agent: case files (null = offline cases)
+        private readonly LlmClient _actionClient;  // dialogue agent ("BuLLe"): NPC replies (null = offline replies)
+        private readonly IJsonCodec _json;
+        private readonly string _casePrompt, _actionPrompt;
+        private readonly MockGameMaster _offline;
+        private readonly Random _rng;
+
+        /// <summary>LLM calls per case (1 + retries with the validation errors).</summary>
+        public int CaseAttempts { get; set; } = 2;
+
+        /// <summary>A player-facing note when the offline fallback was used.</summary>
+        public event Action<string> Degraded;
+
+        /// <summary>For logs / KPIs: what happened in the last GenerateCase.</summary>
+        public string LastCaseReport { get; private set; } = "";
+
+        public string Label => (_client ?? _actionClient).Label;
+        public string CaseLabel => _client?.Label ?? "Offline (scripted)";
+        public string DialogueLabel => _actionClient?.Label ?? "Offline (scripted)";
+
+        public LlmGameMaster(LlmClient client, IJsonCodec json, string casePrompt, string actionPrompt,
+                             MockGameMaster offline = null, int? seed = null)
+            : this(client ?? throw new ArgumentNullException(nameof(client)), client, json, casePrompt, actionPrompt, offline, seed) { }
+
+        /// <summary>
+        /// Two agents in one Game Master: <paramref name="caseClient"/> writes the case files (plot agent) and
+        /// <paramref name="actionClient"/> voices the NPCs (dialogue agent). Either may be null = offline for that job.
+        /// </summary>
+        public LlmGameMaster(LlmClient caseClient, LlmClient actionClient, IJsonCodec json, string casePrompt, string actionPrompt,
+                             MockGameMaster offline = null, int? seed = null)
+        {
+            if (caseClient == null && actionClient == null) throw new ArgumentException("needs at least one client");
+            _client = caseClient;
+            _actionClient = actionClient;
+            _json = json ?? throw new ArgumentNullException(nameof(json));
+            if (string.IsNullOrWhiteSpace(casePrompt)) throw new ArgumentException("missing case prompt", nameof(casePrompt));
+            if (string.IsNullOrWhiteSpace(actionPrompt)) throw new ArgumentException("missing action prompt", nameof(actionPrompt));
+            _casePrompt = casePrompt;
+            _actionPrompt = actionPrompt;
+            _rng = seed.HasValue ? new Random(seed.Value) : new Random();
+            _offline = offline ?? new MockGameMaster(seed);
+        }
+
+        // ================================================================== case
+
+        public async Task<CaseFile> GenerateCase(GameContext ctx)
+        {
+            if (_client == null)
+            {
+                LastCaseReport = "plot agent offline: using the offline case generator";
+                return _offline.BuildCase(ctx);
+            }
+            if (!_client.CanWriteCaseFiles)
+            {
+                LastCaseReport = $"{_client.Label}: cannot write a whole case file; using the offline case generator";
+                return _offline.BuildCase(ctx);
+            }
+            int seed = _rng.Next(1, int.MaxValue);
+            // Same wording as tools/benchmark_llm.py so the measured KPIs apply to the game.
+            string user = $"Playthrough seed: {seed}\nGenerate the hidden Case file for this game state:\n{Prompts.CaseState(ctx, _json)}";
+            string prompt = user;
+            CaseFile best = null;
+            int bestScore = int.MaxValue;
+            var report = new List<string>();
+
+            for (int attempt = 1; attempt <= CaseAttempts; attempt++)
+            {
+                string text;
+                try { text = await _client.Complete(_casePrompt, prompt, true, seed); }
+                catch (LlmException e)
+                {
+                    report.Add($"attempt {attempt}: {e.Message}");
+                    if (!e.Retryable) break;
+                    continue;
+                }
+
+                List<string> problems;
+                try
+                {
+                    var c = _json.FromJson<CaseFile>(Json.ExtractObject(text));
+                    var repairs = CaseValidator.Repair(c, ctx);
+                    var issues = CaseValidator.Validate(c, ctx);
+                    report.Add($"attempt {attempt}: {issues.Count} issue(s), {repairs.Count} repair(s)" +
+                               (issues.Count > 0 ? ": " + string.Join("; ", issues) : ""));
+                    if (!CaseValidator.HasFatal(issues))
+                    {
+                        if (issues.Count == 0) { LastCaseReport = string.Join("\n", report); return c; }
+                        if (issues.Count < bestScore) { best = c; bestScore = issues.Count; }
+                    }
+                    problems = issues.Select(i => i.Message).ToList();
+                }
+                catch (FormatException e)
+                {
+                    report.Add($"attempt {attempt}: invalid JSON ({e.Message})");
+                    problems = new List<string> { "invalid JSON: " + e.Message };
+                }
+
+                string errors = "\n\nIt has these problems:\n- " + string.Join("\n- ", problems);
+                prompt = user + "\n\nYour previous answer was:\n" + text + errors + "\nReturn the corrected full JSON object only.";
+                if (_casePrompt.Length + prompt.Length > _client.MaxPromptChars) // free tier: no room to quote the answer
+                    prompt = user + "\n\nA previous attempt was rejected." + errors +
+                             "\nGenerate a new case that avoids them. Keep every description to one short sentence. Return the full JSON object only.";
+            }
+
+            if (best != null) { LastCaseReport = string.Join("\n", report) + "\naccepted with quality issues"; return best; }
+
+            LastCaseReport = string.Join("\n", report) + "\nfell back to the offline case generator";
+            Degraded?.Invoke("The online Game Master is unavailable. This case was created offline.");
+            return _offline.BuildCase(ctx);
+        }
+
+        // ================================================================== actions
+
+        private static readonly string[] Expressions = { "neutral", "angry", "sad", "nervous", "surprised" };
+
+        public async Task<ActionResult> ResolveAction(ActionRequest req)
+        {
+            // Professor's anti-cheat rule: a direct "who is the killer?" is answered locally, never by the LLM.
+            if (MockGameMaster.IsCheatQuestion(req.Text) || _actionClient == null) return _offline.Resolve(req);
+
+            var access = ClueAccess.For(req);
+            string user = Prompts.Action(req, access, _json);
+
+            for (int attempt = 1; attempt <= 2; attempt++)
+            {
+                string text;
+                try { text = await _actionClient.Complete(_actionPrompt, user, true); }
+                catch (LlmException e)
+                {
+                    if (!e.Retryable || attempt == 2) { Fallback("action: " + e.Message); return _offline.Resolve(req); }
+                    continue;
+                }
+                try
+                {
+                    var r = _json.FromJson<ActionResult>(Json.ExtractObject(text));
+                    if (r == null || string.IsNullOrWhiteSpace(r.reply)) continue;
+                    return Sanitize(r, req, access);
+                }
+                catch (FormatException) { /* try once more */ }
+            }
+            Fallback("action: no usable answer");
+            return _offline.Resolve(req);
+        }
+
+        private void Fallback(string why)
+        {
+            LastCaseReport += "\n" + why;
+            Degraded?.Invoke("The Game Master lost the connection: answering offline.");
+        }
+
+        /// <summary>"Ángela: Ángela: I was in the kitchen" -> "I was in the kitchen" (the log prints the speaker already).</summary>
+        private static string StripTag(string reply, ActionRequest req)
+        {
+            string s = TextClean.ForUi(SpeakerPrefix.Strip(reply, req.TargetNpc, req.TargetNpc == null ? null : req.Context?.NameOf(req.TargetNpc)));
+            return string.IsNullOrWhiteSpace(s) ? TextClean.ForUi(reply) : s;
+        }
+
+        /// <summary>The engine has the last word on everything the LLM returns.</summary>
+        public ActionResult Sanitize(ActionResult r, ActionRequest req, ClueAccess access)
+        {
+            var c = req.Case;
+            var res = new ActionResult
+            {
+                speaker = req.TargetNpc ?? ActionResult.Narrator,
+                reply = StripTag(r.reply, req),
+                trust_change = req.TargetNpc == null ? 0 : Math.Max(-1, Math.Min(1, r.trust_change)),
+                expression = Expressions.Contains((r.expression ?? "").Trim().ToLowerInvariant()) ? r.expression.Trim().ToLowerInvariant() : "neutral",
+                revealed_clues = (r.revealed_clues ?? new List<string>())
+                    .Select(id => (id ?? "").Trim()).Where(access.Revealable.Contains).Distinct().Take(2).ToList(),
+            };
+            if (req.TargetNpc == null) res.expression = "neutral";
+            if (res.reply.Length > 900) res.reply = res.reply.Substring(0, 900).TrimEnd() + "...";
+
+            if (Leaks(res.reply, req))
+            {
+                var safe = _offline.Resolve(req);
+                res.reply = safe.reply;
+                res.expression = req.TargetNpc == null ? "neutral" : "nervous";
+                res.revealed_clues = safe.revealed_clues.Where(access.Revealable.Contains).ToList();
+            }
+            return res;
+        }
+
+        private static readonly Regex Confession = new Regex(
+            @"\b(I|we) (killed|murdered|did it|attacked|hit|pushed|strangled)\b|\bI('m| am) (the )?(killer|murderer|culprit)\b|\bit was me\b|\bI confess\b|" +
+            @"\b(lo|la) mat[eé]\b|\bfui yo\b|\byo (lo|la) mat[eé]\b|\bsoy (el|la) (asesin[oa]|culpable)\b|\bconfieso\b",
+            RegexOptions.IgnoreCase);
+
+        /// <summary>True if the reply gives the solution away: a culprit confesses, or someone names the culprit as such.</summary>
+        public static bool Leaks(string reply, ActionRequest req)
+        {
+            var c = req.Case;
+            if (string.IsNullOrEmpty(reply) || c == null) return false;
+            bool speakerGuilty = req.TargetNpc != null && !c.IsSuicide && (req.TargetNpc == c.killer || req.TargetNpc == c.accomplice);
+            if (speakerGuilty && Confession.IsMatch(reply)) return true;
+
+            string culprit = c.IsSuicide ? null : c.killer;
+            if (string.IsNullOrEmpty(culprit) || req.Context == null) return false;
+            string name = Regex.Escape(req.Context.NameOf(culprit)), id = Regex.Escape(culprit);
+            string who = $"(?:{name}|{id})";
+            var naming = new Regex(
+                $@"\b{who}\b,? (is|was) (definitely |clearly |surely )?(the )?(killer|murderer|culprit)\b|" +
+                $@"\b(the )?(killer|murderer|culprit) (is|was) {who}\b|\b{who} (killed|murdered)\b|" +
+                $@"\b{who}\b,? (es|fue) (el|la) (asesin[oa]|culpable)\b|\b(el|la) (asesin[oa]|culpable) (es|fue) {who}\b|\b{who} (lo|la) mat[oó]\b",
+                RegexOptions.IgnoreCase);
+            return naming.IsMatch(reply);
+        }
+    }
+
+    /// <summary>Which clues one action may reveal, decided by the rules, not by the LLM.</summary>
+    public sealed class ClueAccess
+    {
+        public HashSet<string> Revealable { get; } = new HashSet<string>();
+        public List<ClueView> RevealableViews { get; } = new List<ClueView>();
+        /// <summary>Key clues here that need a skill nobody used (the LLM may hint at them).</summary>
+        public List<KeyClue> LockedHere { get; } = new List<KeyClue>();
+
+        public static ClueAccess For(ActionRequest req)
+        {
+            var a = new ClueAccess();
+            var c = req.Case;
+            var found = new HashSet<string>(req.FoundClues ?? new List<string>());
+            void Add(string id)
+            {
+                if (string.IsNullOrEmpty(id) || found.Contains(id) || !a.Revealable.Add(id)) return;
+                var v = c.Find(id);
+                if (v != null) a.RevealableViews.Add(v); else a.Revealable.Remove(id);
+            }
+            bool SkillOpens(KeyClue k) =>
+                (req.UsesOwnSkill && req.DetectiveSkill == k.requires_skill) ||
+                (req.AsksNpcSkill && req.TargetNpc != null && req.NpcSkill == k.requires_skill && req.TrustBefore > 0);
+
+            foreach (var k in c.key_clues.Where(k => k.location == req.Location && !found.Contains(k.id)))
+            {
+                if (string.IsNullOrEmpty(k.requires_skill)) { if (req.TargetNpc == null) Add(k.id); }
+                else if (SkillOpens(k)) Add(k.id);
+                else if (req.TargetNpc == null) a.LockedHere.Add(k);
+            }
+
+            if (req.TargetNpc == null)
+            {
+                foreach (var f in c.false_clues.Where(f => f.location == req.Location)) Add(f.id);
+                foreach (var m in c.minor_clues.Where(m => m.location == req.Location && (m.source == "scene" || string.IsNullOrEmpty(m.source)))) Add(m.id);
+                return a;
+            }
+
+            // Talking: own testimonies, plus what this NPC knows if they don't distrust the Detective.
+            string npc = req.TargetNpc;
+            foreach (var m in c.minor_clues.Where(m => m.source == npc)) Add(m.id);
+            var secret = c.npc_secrets.FirstOrDefault(s => s.character == npc);
+            if (secret != null && req.TrustBefore >= 0)
+            {
+                bool guilty = !c.IsSuicide && (npc == c.killer || npc == c.accomplice);
+                foreach (var id in secret.knows ?? new List<string>())
+                {
+                    var k = c.key_clues.FirstOrDefault(x => x.id == id);
+                    if (k != null && !string.IsNullOrEmpty(k.requires_skill)) continue;           // locked: needs the skill
+                    if (k != null && guilty && (k.points_to == c.killer || k.points_to == c.accomplice)) continue; // won't incriminate themselves
+                    Add(id);
+                }
+            }
+            return a;
+        }
+    }
+}

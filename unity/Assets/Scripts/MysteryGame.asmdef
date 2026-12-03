@@ -1,0 +1,16 @@
+{
+    "name": "MysteryGame",
+    "rootNamespace": "MysteryGame",
+    "references": [
+        "UnityEngine.UI",
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": true,
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0.0",
+            "define": "HAS_INPUT_SYSTEM"
+        }
+    ]
+}

@@ -1,0 +1,705 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using MysteryGame.Art;
+using MysteryGame.Audio;
+using MysteryGame.Core;
+using MysteryGame.Core.Agents;
+using MysteryGame.Core.Llm;
+using MysteryGame.Net;
+using MysteryGame.UI;
+using UnityEngine;
+
+namespace MysteryGame
+{
+    public enum GameScreen { Title, CharacterSelect, Incident, Investigation, Trial, Verdict, Ending }
+
+    public struct LogEntry
+    {
+        public string Speaker;     // npc id, detective id, "narrator" or "host"
+        public string Text;
+        public string Expression;
+    }
+
+    /// <summary>
+    /// The game's state machine. Owns the run, talks to the infrastructure interfaces and tells
+    /// the UI to refresh. Every player interaction is a public method here, so UI, tests and
+    /// debug tools all drive the game the same way.
+    /// </summary>
+    public sealed class GameController : MonoBehaviour
+    {
+        public static GameController Instance { get; private set; }
+
+        [Header("Data")]
+        [Tooltip("Copy of narrative/game_context.json in Assets/Resources")]
+        [SerializeField] private string contextResource = "Data/game_context";
+
+        [Tooltip("System prompt of the case generator (copy of narrative/master_system_prompt.md)")]
+        [SerializeField] private string casePromptResource = "Data/master_system_prompt";
+        [Tooltip("System prompt for each Detective action (copy of narrative/action_system_prompt.md)")]
+        [SerializeField] private string actionPromptResource = "Data/action_system_prompt";
+        [Tooltip("Plot agent: story arc + ending (copy of narrative/plot_system_prompt.md)")]
+        [SerializeField] private string plotPromptResource = "Data/plot_system_prompt";
+        [Tooltip("Host agent: Host lines + trial debate (copy of narrative/host_system_prompt.md)")]
+        [SerializeField] private string hostPromptResource = "Data/host_system_prompt";
+        [Tooltip("Music agent (copy of narrative/music_system_prompt.md)")]
+        [SerializeField] private string musicPromptResource = "Data/music_system_prompt";
+
+        [Header("Game Master")]
+        [Tooltip("Off = every agent offline (scripted). On = each agent's LLM from llm_config.json / env keys " +
+                 "(see data/llm/README.md), with the offline version as automatic fallback.")]
+        [SerializeField] private bool useLlm = true;
+        [Tooltip("0 = random every run")]
+        [SerializeField] private int seed = 0;
+        [Tooltip("Fake latency of the offline Game Master (tests the loading screens)")]
+        [SerializeField] private int mockLatencyMs = 1500;
+        [Tooltip("Demo safety: fixed d6 sequence (empty = real random dice)")]
+        [SerializeField] private int[] demoDice = new int[0];
+        [Tooltip("Live images for the crime scene and key clues from the providers in data/llm/image_config.json (local SD, Kaggle, Pollinations); falls back to the room art")]
+        [SerializeField] private bool useLiveImages = true;
+        [Tooltip("Animal Crossing-style gibberish voices for every dialogue line (synthesised, no model or network)")]
+        [SerializeField] private bool animaleseVoices = true;
+
+        // ---- infrastructure (swap these for the real LLM / image clients)
+        public ICaseGenerator CaseGenerator { get; set; }
+        public IGameMaster GameMaster { get; set; }
+        public IImageSource Images { get; set; }
+        public Func<IDice> DiceFactory { get; set; }
+        /// <summary>Plot agent, story part: arc before case 1, final revelation after case 3.</summary>
+        public IStoryTeller Story { get; set; }
+        /// <summary>Second conversational agent: the Host's live lines and the trial debate.</summary>
+        public IHostVoice HostVoice { get; set; }
+        /// <summary>Music agent: picks the loop; RuleMusicDirector = fixed rules.</summary>
+        public IMusicDirector MusicDirector { get; set; }
+        /// <summary>Shown on the title screen: one line per agent with its provider/model.</summary>
+        public string GameMasterLabel { get; set; } = "Offline (scripted)";
+
+        // ---- state the UI reads
+        public GameContext Context { get; private set; }
+        public GameRun Run { get; private set; }
+        public CaseSession Session => Run?.Session;
+        public GameScreen Screen { get; private set; } = GameScreen.Title;
+        public bool Busy { get; private set; }
+        public string CurrentLocation { get; private set; }
+        public Dictionary<string, string> NpcLocations { get; private set; } = new Dictionary<string, string>();
+        public RoundAllowance? LastRoll { get; private set; }
+        public List<LogEntry> Log { get; } = new List<LogEntry>();
+        public List<string> FoundOrder { get; } = new List<string>();   // clue ids in discovery order
+        public bool? LastVerdictCorrect { get; private set; }
+        public CaseFile LastJudgedCase { get; private set; }
+        public string LastVote { get; private set; }
+        /// <summary>The trial debate (host agent). Null while it is being written.</summary>
+        public List<TrialStatement> TrialStatements { get; private set; }
+        /// <summary>The Host's reaction to the last vote. Null until it arrives.</summary>
+        public string VerdictHostLine { get; private set; }
+        /// <summary>The final revelation (plot agent). Null while it is being written.</summary>
+        public string EndingText { get; private set; }
+        /// <summary>Why the music agent picked the current loop (debug overlay / logs).</summary>
+        public string MusicReason { get; private set; }
+
+        /// <summary>Something changed: the UI redraws the current screen.</summary>
+        public event Action Changed;
+        /// <summary>A player-facing message (validation error, network problem).</summary>
+        public event Action<string> Notice;
+        /// <summary>A clue was found for the first time (play chime, flash the sidebar).</summary>
+        public event Action<ClueView> ClueFound;
+
+        private GameUI _ui;
+        private System.Random _rng;
+        // Bumped whenever the run is abandoned or a new case starts: async results from an older epoch are discarded.
+        private int _epoch;
+
+        public const string Host = "host";
+
+        private void Awake()
+        {
+            QualitySettings.vSyncCount = 0; // Disables VSync so targetFrameRate takes effect
+            Application.targetFrameRate = 60; // Caps the frame rate to 60 FPS
+            if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+            Instance = this;
+
+            var json = Resources.Load<TextAsset>(contextResource);
+            if (json == null) throw new InvalidOperationException($"Missing Resources/{contextResource}.json");
+            Context = JsonUtility.FromJson<GameContext>(json.text);
+
+            _rng = seed == 0 ? new System.Random() : new System.Random(seed);
+            int? fixedSeed = seed == 0 ? (int?)null : seed;
+            var mock = new MockGameMaster(fixedSeed, mockLatencyMs);
+            CaseGenerator = mock;
+            GameMaster = mock;
+            Story = new OfflineStoryTeller(fixedSeed);
+            HostVoice = new OfflineHost(fixedSeed);
+            MusicDirector = new RuleMusicDirector();
+            if (useLlm) ConnectLlm(new MockGameMaster(fixedSeed));
+            DiceFactory = () => demoDice != null && demoDice.Length > 0 ? new ScriptedDice(demoDice) : (IDice)new RandomDice();
+            Images = useLiveImages ? new LiveImageSource(gameObject.AddComponent<LiveImageQueue>()) : new PlaceholderImageSource();
+
+            gameObject.AddComponent<GameAudio>();
+            if (animaleseVoices) gameObject.AddComponent<Animalese>();
+            _ui = new GameUI(this);
+            SetScreen(GameScreen.Title);
+        }
+
+        /// <summary>
+        /// Swap the offline agents for the LLM ones: plot, dialogue ("BuLLe"), host and music, each with its own
+        /// provider/model from llm_config.json (see LlmBootstrap / Core/Agents/AgentFactory).
+        /// </summary>
+        private void ConnectLlm(MockGameMaster offline)
+        {
+            string Prompt(string resource)
+            {
+                var asset = Resources.Load<TextAsset>(resource);
+                if (asset == null) Debug.LogError($"[LLM] Missing Resources/{resource}.txt: that agent plays offline.");
+                return asset?.text;
+            }
+            var prompts = new AgentPrompts
+            {
+                Case = Prompt(casePromptResource),
+                Action = Prompt(actionPromptResource),
+                Plot = Prompt(plotPromptResource),
+                Host = Prompt(hostPromptResource),
+                Music = Prompt(musicPromptResource),
+            };
+            var settings = LlmBootstrap.LoadSettings(out string source);
+            var agents = LlmBootstrap.CreateAgents(settings, prompts, offline, seed == 0 ? (int?)null : seed);
+            agents.Degraded += message => RaiseNotice(message);
+
+            // Fully offline keeps the slower mock (it exercises the loading screens).
+            if (!(agents.Cases is MockGameMaster)) CaseGenerator = agents.Cases;
+            if (!(agents.Dialogue is MockGameMaster)) GameMaster = agents.Dialogue;
+            Story = agents.Story;
+            HostVoice = agents.Host;
+            MusicDirector = agents.Music;
+            GameMasterLabel = agents.Summary().Replace(" | ", "\n");
+            Debug.Log($"[LLM] Agents: {agents.Summary()} (config: {source})");
+            _agents = agents;
+            _ = agents.WarmUp(); // local models: load them and cache their system prompts while the player is on the title screen
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            _epoch++;
+            _ui?.Dispose();
+        }
+
+        // ================================================================== flow
+
+        public void GoToCharacterSelect()
+        {
+            // Plot agent starts writing the story while the player picks a Detective (it doesn't need to know who).
+            _arcTask = GenerateArcSafe(Context.Snapshot(Context.characters.Select(c => c.id), "", 1));
+            SetScreen(GameScreen.CharacterSelect);
+        }
+
+        private Task<StoryArc> _arcTask;
+        private AgentSet _agents;
+
+        public void BackToTitle()
+        {
+            _epoch++;
+            Busy = false;
+            Run = null;
+            SetScreen(GameScreen.Title);
+        }
+
+        public async void ChooseDetective(string characterId)
+        {
+            if (Busy || Screen != GameScreen.CharacterSelect) return;
+            Run = new GameRun(Context, characterId);
+            await StartCase();
+        }
+
+        private async Task StartCase()
+        {
+            int epoch = ++_epoch;
+            _trialAnnounced = false;
+            var run = Run;
+            Busy = true;
+            bool ok = false;
+            try
+            {
+                Log.Clear();
+                FoundOrder.Clear();
+                LastRoll = null;
+                TrialStatements = null;
+                VerdictHostLine = null;
+                SetScreen(GameScreen.Incident); // alarm + fade play while the case is generated
+                GameAudio.Play(Sfx.Alarm);
+
+                if (epoch != _epoch) return; // a subscriber left during SetScreen
+                if (run.Arc == null)
+                {
+                    // Plot agent: the story of the whole run, before case 1 (its thread goes into every case prompt).
+                    var early = _arcTask;
+                    _arcTask = null;
+                    run.Arc = early != null ? await early : await GenerateArcSafe(run.ContextForCurrentCase());
+                    // The arc may share a local model with the dialogue: re-cache the dialogue prompt while the player reads the incident.
+                    if (_agents != null) _ = _agents.WarmUp();
+                    if (epoch != _epoch) return;
+                    if (CaseGenerator is LlmGameMaster) Debug.Log($"[Plot agent] arc '{run.Arc.title}': {run.Arc.premise}");
+                }
+                var caseFile = await CaseGenerator.GenerateCase(run.ContextForCurrentCase());
+                if (epoch != _epoch) return; // player left meanwhile
+                if (caseFile == null) throw new InvalidOperationException("Case generator returned no case.");
+                run.StartCase(caseFile, DiceFactory());
+                if (CaseGenerator is LlmGameMaster llm) Debug.Log("[LLM] case " + run.CaseNumber + ":\n" + llm.LastCaseReport);
+                Images.Prefetch(caseFile, run.ContextForCurrentCase(), _rng.Next());
+                if (run.CaseNumber == 1 && !string.IsNullOrWhiteSpace(run.Arc?.opening)) AddLog(Host, run.Arc.opening);
+                AddLog(Host, caseFile.host_announcement);
+                ok = true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+            finally
+            {
+                if (epoch == _epoch)
+                {
+                    Busy = false;
+                    if (ok) RaiseChanged();
+                    else
+                    {
+                        RaiseNotice("The Game Master could not create the case. Try again.", epoch);
+                        if (epoch == _epoch) BackToTitle(); // unless a subscriber already started something else
+                    }
+                }
+            }
+        }
+
+        public void BeginInvestigation()
+        {
+            if (Session == null || Session.Phase != CasePhase.Incident) return;
+            Session.BeginInvestigation();
+            CurrentLocation = Session.Case.crime_location;
+            ShuffleNpcs();
+            GameAudio.Play(Sfx.Door);
+            SetScreen(GameScreen.Investigation);
+            HostSay(HostEvent.InvestigationStart);
+        }
+
+        // ================================================================== investigation
+
+        public bool CanRoll => Session != null && Session.Phase == CasePhase.Investigation && Session.ActionsLeft == 0 && !Busy;
+
+        public void MoveTo(string location)
+        {
+            if (Busy || Session == null || Session.Phase != CasePhase.Investigation || !Run.Locations.Contains(location)) return;
+            CurrentLocation = location;
+            GameAudio.Play(Sfx.Footsteps);
+            RaiseChanged();
+        }
+
+        /// <summary>Rolls for the round and returns the face (null if a roll is not allowed now). The UI animates the die.</summary>
+        public int? RollDice(bool playSound = true)
+        {
+            if (!CanRoll) return null;
+            var a = Session.RollForRound();
+            LastRoll = a;
+            if (playSound) GameAudio.Play(Sfx.Dice);
+            ShuffleNpcs();
+            AddLog(ActionResult.Narrator, $"Round {Session.Round}: you rolled a {a.Roll} ({Describe(a)}).");
+            bool lost = a.Tier == ActionTier.LostTurn;
+            bool trialNext = Session.Phase == CasePhase.Trial; // a lost last round goes straight to the trial
+            if (!trialNext)
+            {
+                // Host agent reacts to the roll (the lost-turn assembly is its line); music agent re-reads the tension.
+                HostSay(lost ? HostEvent.LostTurn : Session.RoundsRemaining == 0 ? HostEvent.LastRound : HostEvent.DiceRoll, a.Roll);
+                UpdateMusic(lost ? "rolled a 1: the Host wasted the round" : $"rolled a {a.Roll} ({a.Tier})");
+            }
+            else if (lost) AddLog(Host, new OfflineHost().Pick(HostEvent.LostTurn));
+            AfterTurn();
+            return a.Roll;
+        }
+
+        /// <summary>Null if allowed, otherwise the reason to show next to the input.</summary>
+        public string Validate(string text, string targetNpc, bool useOwnSkill, bool askNpcSkill)
+        {
+            if (Session == null) return "No case running.";
+            if (askNpcSkill && targetNpc == null) return "Choose someone to ask for their skill.";
+            if (useOwnSkill && !Context.Character(Run.DetectiveId).HasSkill) return "Your character has no Special Skill yet.";
+            return Session.CheckAction(text, targetNpc, useOwnSkill, askNpcSkill);
+        }
+
+        public List<string> NpcsHere() => Run == null ? new List<string>() : Run.Suspects.Where(id => NpcLocations.TryGetValue(id, out var l) && l == CurrentLocation).ToList();
+
+        public async Task SubmitAction(string text, string targetNpc, bool useOwnSkill, bool askNpcSkill)
+        {
+            if (Busy || Session == null) return;
+            if (targetNpc != null && NpcLocations.TryGetValue(targetNpc, out var where) && where != CurrentLocation)
+            { RaiseNotice($"{Context.NameOf(targetNpc)} is not here."); return; }
+
+            string error = Validate(text, targetNpc, useOwnSkill, askNpcSkill);
+            if (error != null) { GameAudio.Play(Sfx.Error); RaiseNotice(error); return; }
+
+            int epoch = _epoch;
+            var run = Run;
+            var session = run.Session;
+            var request = new ActionRequest
+            {
+                Case = session.Case,
+                Context = run.ContextForCurrentCase(),
+                DetectiveId = run.DetectiveId,
+                DetectiveSkill = Context.SkillOf(run.DetectiveId),
+                Location = CurrentLocation,
+                TargetNpc = targetNpc,
+                NpcSkill = targetNpc != null ? Context.SkillOf(targetNpc) : null,
+                Text = text,
+                UsesOwnSkill = useOwnSkill,
+                AsksNpcSkill = askNpcSkill,
+                TrustBefore = targetNpc != null ? session.Trust.Get(targetNpc) : 0,
+                Round = session.Round,
+                Tier = session.Current.HasValue ? session.Current.Value.Tier.ToString() : "Basic",
+                FoundClues = session.FoundClues.ToList(),
+                RecentDialogue = Log.Skip(Math.Max(0, Log.Count - 8))
+                    .Where(e => e.Speaker != Host) // the Host's own lines taught small models to answer "HOST: HOST: ..."
+                    .Select(e => (string.IsNullOrEmpty(SpeakerName(e.Speaker)) ? "Narrator" : SpeakerName(e.Speaker)) + ": " + e.Text).ToList(),
+            };
+            Busy = true;
+            AddLog(run.DetectiveId, text);
+            RaiseChanged();
+            if (epoch != _epoch) return; // a subscriber left the run
+
+            ActionResult res = null;
+            try
+            {
+                res = await GameMaster.ResolveAction(request);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e); // network / parsing failure: handled below as "no answer"
+            }
+
+            if (epoch != _epoch) return; // run abandoned while waiting: discard the answer
+
+            if (res == null || string.IsNullOrEmpty(res.reply))
+            {
+                // Not consumed: the player can retry the same action.
+                Busy = false;
+                RaiseNotice("No answer from the Game Master. Try again.", epoch);
+                if (epoch == _epoch) AfterTurn();
+                return;
+            }
+
+            // 1) commit all game state first...
+            var revealed = (res.revealed_clues ?? new List<string>())
+                .Where(id => session.Case.Find(id) != null && !session.FoundClues.Contains(id)).Distinct().ToList();
+            session.CompleteAction(targetNpc, res.trust_change, revealed);
+            AddLog(string.IsNullOrEmpty(res.speaker) ? ActionResult.Narrator : res.speaker, res.reply, res.expression);
+            if (targetNpc != null && res.trust_change != 0)
+                AddLog(ActionResult.Narrator, $"{Context.NameOf(targetNpc)}'s trust {(res.trust_change > 0 ? "rises" : "drops")} ({session.Trust.Get(targetNpc):+0;-0;0}).");
+            FoundOrder.AddRange(revealed);
+            Busy = false;
+
+            // 2) ...then presentation (subscriber errors are logged, never break the game state)
+            if (!Animalese.Active) GameAudio.Play(Sfx.Blip); // the voiced line replaces the blip
+            foreach (var id in revealed)
+            {
+                if (epoch != _epoch) return; // a subscriber left the run (e.g. BackToTitle)
+                GameAudio.Play(Sfx.Clue);
+                Raise(ClueFound, session.Case.Find(id), epoch);
+            }
+            if (epoch != _epoch) return;
+            bool keyClue = revealed.Any(id => session.Case.key_clues.Any(k => k.id == id));
+            if (session.Phase == CasePhase.Investigation && (keyClue || res.trust_change < 0))
+                UpdateMusic(keyClue ? "found a key clue" : $"{Context.NameOf(targetNpc)} turned hostile");
+            AfterTurn();
+        }
+
+        private void AfterTurn()
+        {
+            // The rounds are over: stay on the investigation so the player can read the last answer and their
+            // notes, and go to the trial when ready (EnterTrial).
+            if (TrialPending && !_trialAnnounced)
+            {
+                _trialAnnounced = true;
+                GameAudio.Play(Sfx.Alarm);
+                AddLog(ActionResult.Narrator, "The bell rings: the investigation is over. Read your notes, then go to the class trial.");
+            }
+            RaiseChanged();
+        }
+
+        private bool _trialAnnounced;
+
+        /// <summary>The investigation is over and the player has not entered the trial yet.</summary>
+        public bool TrialPending => Session != null && Session.Phase == CasePhase.Trial && Screen == GameScreen.Investigation;
+
+        public void EnterTrial()
+        {
+            if (!TrialPending || Busy) return;
+            _trialAnnounced = false;
+            SetScreen(GameScreen.Trial);
+            HostSay(HostEvent.TrialStart);
+            LoadTrialDebate();
+        }
+
+        // UI callbacks must never corrupt game state: exceptions in subscribers are logged and swallowed.
+        // Each subscriber runs in isolation: one failing UI handler can't block the others.
+        private void RaiseChanged()
+        {
+            if (Changed == null) return;
+            foreach (Action h in Changed.GetInvocationList())
+            {
+                try { h(); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+        }
+
+        private void RaiseNotice(string message, int? epoch = null) => Raise(Notice, message, epoch);
+
+        /// <summary>Invoke each subscriber in isolation. With <paramref name="epoch"/>, stop as soon as the run changes.</summary>
+        private void Raise<TArg>(Action<TArg> evt, TArg arg, int? epoch = null)
+        {
+            if (evt == null) return;
+            foreach (Action<TArg> h in evt.GetInvocationList())
+            {
+                if (epoch.HasValue && epoch.Value != _epoch) return;
+                try { h(arg); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+        }
+
+        private void ShuffleNpcs() => NpcLocations = Whereabouts.Place(Run.Suspects, Run.Locations, _rng, Context.dormitory_prefix);
+
+        // ================================================================== trial
+
+        public void Vote(string accusedId)
+        {
+            if (Session == null || Session.Phase != CasePhase.Trial) return;
+            LastJudgedCase = Session.Case;
+            LastVote = accusedId;
+            LastVerdictCorrect = Run.ResolveTrial(accusedId);
+            GameAudio.Play(LastVerdictCorrect == true ? Sfx.VerdictCorrect : Sfx.VerdictWrong);
+            VerdictHostLine = null;
+            SetScreen(GameScreen.Verdict);
+            HostReactToVerdict(LastVerdictCorrect == true);
+        }
+
+        public async void ContinueAfterVerdict()
+        {
+            if (Busy || Screen != GameScreen.Verdict) return;
+            if (Run == null) { BackToTitle(); return; }
+            switch (Run.Phase)
+            {
+                case RunPhase.InCase: await StartCase(); break;
+                case RunPhase.Victory:
+                    EndingText = null;
+                    SetScreen(GameScreen.Ending);
+                    await WriteEnding();
+                    break;
+                default: BackToTitle(); break;
+            }
+        }
+
+        // ================================================================== agents (plot / host / music)
+
+        /// <summary>Plot agent arc; never throws (offline arc on any failure).</summary>
+        private async Task<StoryArc> GenerateArcSafe(GameContext ctx)
+        {
+            try
+            {
+                var arc = await Story.GenerateArc(ctx);
+                if (arc != null) return arc;
+            }
+            catch (Exception e) { Debug.LogException(e); }
+            return new OfflineStoryTeller().Pick(ctx);
+        }
+
+        private async Task WriteEnding()
+        {
+            int epoch = _epoch;
+            var run = Run;
+            var ctx = run.ContextForCurrentCase();
+            string text;
+            try { text = await Story.WriteEnding(run.Arc ?? new OfflineStoryTeller().Pick(ctx), ctx, run.SolvedCases, run.Alive); }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                text = OfflineStoryTeller.Ending(run.Arc, ctx, run.SolvedCases, run.Alive);
+            }
+            if (epoch != _epoch || Run != run) return;
+            EndingText = text;
+            RaiseChanged();
+        }
+
+        private HostRequest HostRequestFor(HostEvent e, int roll = 0)
+        {
+            var s = Session;
+            return new HostRequest
+            {
+                Event = e,
+                Context = Run.ContextForCurrentCase(),
+                Case = s?.Case ?? LastJudgedCase,
+                Arc = Run.Arc,
+                DetectiveId = Run.DetectiveId,
+                Round = s?.Round ?? 0,
+                Roll = roll,
+                CluesFound = FoundOrder.Count,
+                RecentDialogue = RecentLines(4),
+            };
+        }
+
+        /// <summary>The Host agent speaks into the dialogue log when its line arrives (never blocks the game).</summary>
+        private async void HostSay(HostEvent e, int roll = 0)
+        {
+            if (HostVoice == null || Run == null) return;
+            int epoch = _epoch;
+            string line;
+            try { line = await HostVoice.Line(HostRequestFor(e, roll)); }
+            catch (Exception ex) { Debug.LogException(ex); return; }
+            if (epoch != _epoch || string.IsNullOrWhiteSpace(line)) return;
+            AddLog(Host, line);
+            RaiseChanged();
+        }
+
+        private async void HostReactToVerdict(bool correct)
+        {
+            if (HostVoice == null || Run == null) return;
+            int epoch = _epoch;
+            string line;
+            try { line = await HostVoice.Line(HostRequestFor(correct ? HostEvent.VerdictCorrect : HostEvent.VerdictWrong)); }
+            catch (Exception ex) { Debug.LogException(ex); return; }
+            if (epoch != _epoch || Screen != GameScreen.Verdict) return;
+            VerdictHostLine = line;
+            RaiseChanged();
+        }
+
+        /// <summary>Host agent writes the trial debate; the screen shows the alibis until it arrives.</summary>
+        private async void LoadTrialDebate()
+        {
+            if (Session == null) return;
+            int epoch = _epoch;
+            var req = new TrialRequest
+            {
+                Case = Session.Case,
+                Context = Run.ContextForCurrentCase(),
+                DetectiveId = Run.DetectiveId,
+                Suspects = Run.Suspects.ToList(),
+                FoundClues = FoundOrder.ToList(),
+            };
+            TrialStatements = null;
+            List<TrialStatement> debate;
+            try { debate = await (HostVoice ?? new OfflineHost()).TrialStatements(req); }
+            catch (Exception e) { Debug.LogException(e); debate = OfflineHost.Alibis(req); }
+            if (epoch != _epoch || Screen != GameScreen.Trial) return;
+            TrialStatements = debate ?? OfflineHost.Alibis(req);
+            RaiseChanged();
+        }
+
+        private List<string> RecentLines(int n) =>
+            Log.Where(e => e.Speaker != Host).Skip(Math.Max(0, Log.Count(e => e.Speaker != Host) - n))
+               .Select(e => (string.IsNullOrEmpty(SpeakerName(e.Speaker)) ? "Narrator" : SpeakerName(e.Speaker)) + ": " + e.Text).ToList();
+
+        private static string MusicScreen(GameScreen s) =>
+            s == GameScreen.Incident ? "incident" : s == GameScreen.Investigation ? "investigation" : s == GameScreen.Trial ? "trial" : null;
+
+        private MusicState MusicStateFor(string screen, string lastEvent)
+        {
+            var st = new MusicState
+            {
+                screen = screen,
+                case_number = Run?.CaseNumber ?? 0,
+                last_event = lastEvent ?? "",
+                current_track = GameAudio.CurrentTrack ?? "",
+                allowed = MusicTracks.AllowedOn(screen),
+            };
+            var s = Session;
+            if (s != null)
+            {
+                st.round = s.Round;
+                st.rounds_left = s.RoundsRemaining;
+                st.clues_found = s.FoundClues.Count;
+                st.key_clues_total = s.Case.key_clues.Count;
+                st.key_clues_found = s.Case.key_clues.Count(k => s.FoundClues.Contains(k.id));
+                st.lowest_trust = Run.Suspects.Select(id => s.Trust.Get(id)).DefaultIfEmpty(0).Min();
+            }
+            return st;
+        }
+
+        private int _musicAsk;
+
+        /// <summary>
+        /// The music agent picks the loop for this moment; until it answers (or if it fails / picks something not
+        /// allowed) the fixed rules decide. Only the latest request is applied, and only if the screen is the same.
+        /// </summary>
+        private async void UpdateMusic(string lastEvent, bool rulesFirst = false)
+        {
+            string screen = MusicScreen(Screen);
+            if (screen == null) return;
+            var state = MusicStateFor(screen, lastEvent);
+            string rules = MusicTracks.ByRules(state);
+            if (rulesFirst || MusicDirector == null || MusicDirector is RuleMusicDirector) GameAudio.Music(rules);
+            if (MusicDirector == null || MusicDirector is RuleMusicDirector) return;
+
+            int ask = ++_musicAsk, epoch = _epoch;
+            var shown = Screen;
+            MusicChoice choice = null;
+            try { choice = await MusicDirector.Choose(state); }
+            catch (Exception e) { Debug.LogException(e); }
+            if (ask != _musicAsk || epoch != _epoch || Screen != shown) return;
+            if (choice == null || !state.allowed.Contains(choice.track))
+            {
+                GameAudio.Music(rules);
+                return;
+            }
+            MusicReason = choice.reason;
+            Debug.Log($"[Music agent] {choice.track}: {choice.reason}");
+            GameAudio.Music(choice.track);
+        }
+
+        // ================================================================== helpers
+
+        public static string Describe(RoundAllowance a)
+        {
+            switch (a.Tier)
+            {
+                case ActionTier.LostTurn: return "Lost Turn";
+                case ActionTier.Basic: return $"Basic: 1 action, {a.WordLimit} words, no skills";
+                case ActionTier.Targeted: return $"Targeted: 1 action, {a.WordLimit} words, may ask an NPC's skill";
+                default: return $"Master: 2 actions, {a.WordLimit} words, any skill";
+            }
+        }
+
+        public string SpeakerName(string speaker)
+        {
+            if (speaker == Host) return "HOST";
+            if (speaker == ActionResult.Narrator) return "";
+            if (Run != null && speaker == Run.DetectiveId) return Context.NameOf(speaker) + " (you)";
+            return Context.NameOf(speaker);
+        }
+
+        private void AddLog(string speaker, string text, string expression = "neutral")
+        {
+            if (speaker == Host) text = Core.Llm.SpeakerPrefix.Strip(text); // never "HOST: HOST: ..." in the log
+            if (string.IsNullOrWhiteSpace(text)) return;
+            Log.Add(new LogEntry { Speaker = speaker, Text = text, Expression = expression });
+            // NPCs and the Host speak Animalese; the narrator and the player's own lines stay silent.
+            if (speaker != ActionResult.Narrator && (Run == null || speaker != Run.DetectiveId))
+                Animalese.Speak(speaker, text);
+        }
+
+        private void SetScreen(GameScreen s)
+        {
+            Screen = s;
+            switch (s)
+            {
+                case GameScreen.Title: case GameScreen.CharacterSelect: GameAudio.Music(GameAudio.Exploration); break;
+                // Screen changes need music at once: rules now, then the music agent may refine it.
+                case GameScreen.Incident: UpdateMusic("the body was found", rulesFirst: true); break;
+                case GameScreen.Investigation: UpdateMusic("the investigation begins", rulesFirst: true); break;
+                case GameScreen.Trial: UpdateMusic("the class trial begins", rulesFirst: true); break;
+                case GameScreen.Verdict:
+                    // Run over: stinger. Case solved but more to come: silence until the next incident.
+                    GameAudio.Music(Run == null ? null
+                        : Run.Phase == RunPhase.GameOver ? GameAudio.GameOver
+                        : Run.Phase == RunPhase.Victory ? GameAudio.Victory
+                        : null);
+                    break;
+                case GameScreen.Ending: GameAudio.Music(GameAudio.Victory); break;
+            }
+            RaiseChanged();
+        }
+    }
+}

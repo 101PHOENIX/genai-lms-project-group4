@@ -32,6 +32,21 @@ unity/[Ll]ogs/
 unity/[Uu]ser[Ss]ettings/
 *.csproj.user
 
+unity/[Oo]bj/
+unity/[Bb]uild/
+unity/[Bb]uilds/
+unity/*.csproj
+unity/*.sln
+unity/*.slnx
+unity/.vscode/
+.vs/
+
+# Unity LLM / image secrets (keep *.example.json)
+unity/Assets/StreamingAssets/llm_config.json
+unity/Assets/StreamingAssets/llm_config.json.meta
+unity/Assets/StreamingAssets/image_config.json
+unity/Assets/StreamingAssets/image_config.json.meta
+
 # LaTeX intermediates (keep .tex and .pdf)
 *.aux
 *.log

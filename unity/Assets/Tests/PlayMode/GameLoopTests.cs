@@ -1,0 +1,186 @@
+using System;
+using System.Collections;
+using System.Threading.Tasks;
+using MysteryGame.Art;
+using MysteryGame.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace MysteryGame.Tests
+{
+    /// <summary>Drives the real GameController + UI through whole cases with the mock Game Master.</summary>
+    public class GameLoopTests
+    {
+        private GameController _g;
+
+        [UnitySetUp]
+        public IEnumerator SetUp()
+        {
+            yield return null; // let GameBootstrap run
+            _g = GameController.Instance;
+            if (_g == null) _g = new GameObject("Game").AddComponent<GameController>();
+            var mock = new MockGameMaster(42);
+            _g.CaseGenerator = mock;
+            _g.GameMaster = mock;
+            _g.DiceFactory = () => new ScriptedDice(6, 5, 2, 1, 6, 4, 3);
+            _g.Images = new PlaceholderImageSource(); // no network in tests
+            _g.BackToTitle();
+        }
+
+        [Test]
+        public void Imported_art_loads_for_every_character_expression_and_room()
+        {
+            foreach (var ch in _g.Context.characters)
+                foreach (var expr in new[] { "neutral", "angry", "sad", "nervous" })
+                {
+                    var tex = GameArt.Character(ch.id, expr);
+                    Assert.IsNotNull(tex, $"Characters/{ch.id}_{expr}");
+                    Assert.Greater(tex.width, 100, $"{ch.id}_{expr} is a real image");
+                }
+            foreach (var loc in _g.Context.locations)
+                Assert.IsNotNull(GameArt.Background(loc, false), $"Backgrounds/{loc}");
+            Assert.IsNotNull(Resources.Load<TextAsset>("Data/master_system_prompt"));
+            Assert.IsNotNull(Resources.Load<TextAsset>("Data/action_system_prompt"));
+        }
+
+        [Test]
+        public void Offline_images_use_the_room_art()
+        {
+            var ctx = _g.Context;
+            var c = new MockGameMaster(3).BuildCase(ctx);
+            var src = new PlaceholderImageSource();
+            src.Prefetch(c, ctx, 1);
+            Texture scene = null;
+            src.Request(ImageKeys.CrimeScene, (t, live) => scene = t);
+            Assert.AreSame(GameArt.Background(c.crime_location, false), scene);
+        }
+
+        [UnityTest]
+        public IEnumerator Correct_vote_advances_to_the_next_case()
+        {
+            Assert.AreEqual(GameScreen.Title, _g.Screen);
+            _g.GoToCharacterSelect();
+            _g.ChooseDetective("borja");
+            yield return Until(() => !_g.Busy && _g.Session != null);
+            Assert.AreEqual(GameScreen.Incident, _g.Screen);
+
+            _g.BeginInvestigation();
+            Assert.AreEqual(GameScreen.Investigation, _g.Screen);
+            Assert.AreEqual(_g.Session.Case.crime_location, _g.CurrentLocation);
+            Assert.IsTrue(GameObject.Find("Investigation").activeInHierarchy, "Investigation screen visible");
+
+            yield return PlayAllRounds();
+            Assert.AreEqual(GameScreen.Trial, _g.Screen);
+            Assert.Greater(_g.FoundOrder.Count, 0, "inspecting the crime scene finds clues");
+
+            _g.Vote(_g.Session.Case.CorrectVote);
+            Assert.AreEqual(GameScreen.Verdict, _g.Screen);
+            Assert.IsTrue(_g.LastVerdictCorrect);
+
+            _g.ContinueAfterVerdict();
+            yield return Until(() => !_g.Busy && _g.Session != null && _g.Session.Phase == CasePhase.Incident);
+            Assert.AreEqual(2, _g.Run.CaseNumber);
+            Assert.AreEqual(GameScreen.Incident, _g.Screen);
+        }
+
+        [UnityTest]
+        public IEnumerator Wrong_vote_is_game_over()
+        {
+            _g.GoToCharacterSelect();
+            _g.ChooseDetective("pablo");
+            yield return Until(() => !_g.Busy && _g.Session != null);
+            _g.BeginInvestigation();
+            yield return PlayAllRounds();
+
+            string wrong = null;
+            foreach (var id in _g.Run.Suspects) if (id != _g.Session.Case.CorrectVote) { wrong = id; break; }
+            _g.Vote(wrong);
+            Assert.IsFalse(_g.LastVerdictCorrect);
+            Assert.AreEqual(RunPhase.GameOver, _g.Run.Phase);
+            _g.ContinueAfterVerdict();
+            Assert.AreEqual(GameScreen.Title, _g.Screen);
+        }
+
+        [UnityTest]
+        public IEnumerator Over_the_word_limit_is_rejected_and_does_not_spend_the_action()
+        {
+            _g.GoToCharacterSelect();
+            _g.ChooseDetective("borja");
+            yield return Until(() => !_g.Busy && _g.Session != null);
+            _g.BeginInvestigation();
+            _g.RollDice(); // 6 -> 25 words, 2 actions
+            int before = _g.Session.ActionsLeft;
+            string tooLong = string.Join(" ", new string[30]).Replace(" ", "word ");
+            Assert.IsNotNull(_g.Validate(tooLong, null, false, false));
+            yield return Wait(_g.SubmitAction(tooLong, null, false, false));
+            Assert.AreEqual(before, _g.Session.ActionsLeft);
+        }
+
+        [UnityTest]
+        public IEnumerator Empty_answer_does_not_freeze_or_spend_the_action()
+        {
+            _g.GoToCharacterSelect();
+            _g.ChooseDetective("borja");
+            yield return Until(() => !_g.Busy && _g.Session != null);
+            _g.BeginInvestigation();
+            _g.GameMaster = new NullGameMaster();
+            _g.RollDice();
+            int before = _g.Session.ActionsLeft;
+            yield return Wait(_g.SubmitAction("Inspect the room", null, false, false));
+            Assert.IsFalse(_g.Busy);
+            Assert.AreEqual(before, _g.Session.ActionsLeft);
+        }
+
+        [UnityTest]
+        public IEnumerator Leaving_mid_action_discards_the_late_answer()
+        {
+            _g.GoToCharacterSelect();
+            _g.ChooseDetective("borja");
+            yield return Until(() => !_g.Busy && _g.Session != null);
+            _g.BeginInvestigation();
+            _g.GameMaster = new MockGameMaster(1, latencyMs: 300);
+            _g.RollDice();
+            var pending = _g.SubmitAction("Inspect the room", null, false, false);
+            _g.BackToTitle();
+            yield return Wait(pending);
+            Assert.AreEqual(GameScreen.Title, _g.Screen);
+            Assert.IsNull(_g.Run);
+            Assert.IsFalse(_g.Busy);
+        }
+
+        private sealed class NullGameMaster : IGameMaster
+        {
+            public Task<ActionResult> ResolveAction(ActionRequest request) => Task.FromResult<ActionResult>(null);
+        }
+
+        private IEnumerator PlayAllRounds()
+        {
+            int guard = 0;
+            while (_g.Screen == GameScreen.Investigation && guard++ < 100)
+            {
+                if (_g.CanRoll) { _g.RollDice(); continue; }
+                // Alternate: inspect the room / talk to whoever is here.
+                var here = _g.NpcsHere();
+                string target = guard % 2 == 0 && here.Count > 0 ? here[0] : null;
+                yield return Wait(_g.SubmitAction(target == null ? "Inspect the room" : "Where were you, please?", target, false, false));
+            }
+        }
+
+        private static IEnumerator Wait(Task t)
+        {
+            yield return Until(() => t.IsCompleted);
+            if (t.IsFaulted) throw t.Exception;
+        }
+
+        private static IEnumerator Until(Func<bool> condition, float timeout = 10f)
+        {
+            float end = Time.realtimeSinceStartup + timeout;
+            while (!condition())
+            {
+                if (Time.realtimeSinceStartup > end) Assert.Fail("Timed out");
+                yield return null;
+            }
+        }
+    }
+}

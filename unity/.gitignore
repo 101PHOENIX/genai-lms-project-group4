@@ -1,0 +1,14 @@
+Library/
+Temp/
+Obj/
+Logs/
+UserSettings/
+Build/
+Builds/
+*.csproj
+*.sln
+*.slnx
+
+# LLM API keys (copy Assets/StreamingAssets/llm_config.example.json -> llm_config.json)
+Assets/StreamingAssets/llm_config.json
+Assets/StreamingAssets/llm_config.json.meta
