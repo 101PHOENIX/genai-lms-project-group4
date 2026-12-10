@@ -34,6 +34,10 @@ namespace MysteryGame.Net
             ", hand-drawn 2D illustration feel with slightly retro grainy texture, playful darkly humorous little details in the props";
         [SerializeField] private string suffix = ", no text, no labels, no watermark";
 
+        [Header("Concurrency")]
+        [Tooltip("Max parallel requests when the primary provider has no rate-limit interval (e.g. Cloudflare)")]
+        [SerializeField] private int maxConcurrent = 4;
+
         [Header("Offline fallback")]
         [SerializeField] private Texture2D fallbackCrimeScene;
         [SerializeField] private Texture2D fallbackClue;
@@ -45,7 +49,7 @@ namespace MysteryGame.Net
 
         private readonly Queue<(string key, string prompt)> _pending = new Queue<(string, string)>();
         private readonly Dictionary<string, Texture2D> _done = new Dictionary<string, Texture2D>();
-        private Coroutine _worker;
+        private int _epoch;
         private int _seed;
         private List<ImageProvider> _providers;
 
@@ -77,6 +81,7 @@ namespace MysteryGame.Net
         /// </summary>
         public void PrefetchCase(IEnumerable<(string key, string subject)> jobs, int seed)
         {
+            _epoch++;
             _pending.Clear();
             _done.Clear();
             MadeBy.Clear();
@@ -84,16 +89,20 @@ namespace MysteryGame.Net
                 _pending.Enqueue((key, (key == CrimeSceneKey ? crimeSceneStyle : clueStyle) + subject +
                                        (useReferenceStyle ? referenceStyle : "") + suffix));
             _seed = seed;
-            if (_worker == null) _worker = StartCoroutine(Work());
+            var first = Providers.FirstOrDefault(p => p.Usable);
+            int workers = first != null && first.Interval <= 0f
+                ? Mathf.Clamp(maxConcurrent, 1, Mathf.Max(1, _pending.Count))
+                : 1;
+            for (int i = 0; i < workers; i++) StartCoroutine(Work(_epoch));
         }
 
         public bool TryGet(string key, out Texture2D tex) => _done.TryGetValue(key, out tex);
 
         public Texture2D Fallback(string key) => key == CrimeSceneKey ? fallbackCrimeScene : fallbackClue;
 
-        private IEnumerator Work()
+        private IEnumerator Work(int epoch)
         {
-            while (_pending.Count > 0)
+            while (epoch == _epoch && _pending.Count > 0)
             {
                 var (key, prompt) = _pending.Dequeue();
                 bool scene = key == CrimeSceneKey;
@@ -102,35 +111,40 @@ namespace MysteryGame.Net
 
                 foreach (var provider in Providers)
                 {
+                    if (epoch != _epoch) yield break;
                     if (!provider.Usable) continue;
                     float wait = provider.Interval - (Time.realtimeSinceStartup - provider.LastRequest);
                     if (wait > 0) yield return new WaitForSecondsRealtime(wait);
+                    if (epoch != _epoch) yield break;
 
                     Requested++;
                     float t0 = Time.realtimeSinceStartup;
                     Texture2D tex = null;
                     string error = null;
                     yield return provider.Generate(prompt, w, h, _seed, (t, e) => { tex = t; error = e; });
+                    if (epoch != _epoch) yield break;
 
                     if (tex != null)
                     {
+                        float dt = Time.realtimeSinceStartup - t0;
                         tex.wrapMode = TextureWrapMode.Clamp;
-                        Latencies.Add(Time.realtimeSinceStartup - t0);
+                        Latencies.Add(dt);
                         Succeeded++;
                         MadeBy[key] = provider.Label;
+                        Debug.Log($"[Images] {key} ready via {provider.Label} ({dt:0.1}s)");
                         result = tex;
                         break;
                     }
                     Debug.LogWarning($"[Images] {provider.Label} failed for {key}: {error}. Trying the next provider.");
                 }
 
+                if (epoch != _epoch) yield break;
                 bool live = result != null;
                 if (!live) Debug.LogWarning($"[Images] every provider failed for {key}. Using the fallback art.");
                 var final = live ? result : Fallback(key);
                 _done[key] = final;
                 Ready?.Invoke(key, final, live);
             }
-            _worker = null;
         }
     }
 }

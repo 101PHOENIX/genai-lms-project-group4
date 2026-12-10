@@ -1,0 +1,5 @@
+# NPC interrogations ("BuLLe" role): Llama 3.2 3B writes more natural, in-character dialogue than Qwen 2.5 3B.
+FROM llama3.2:3b
+PARAMETER num_ctx 6144
+PARAMETER num_predict 400
+PARAMETER temperature 0.8

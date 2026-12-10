@@ -68,8 +68,8 @@ namespace MysteryGame.UI
                 if (show) kv.Value.Refresh();
                 kv.Value.Root.gameObject.SetActive(show);
             }
-            // "New Game" pressed: the intro plays at once while the AI writes the story and the case.
-            if (_lastScreen == GameScreen.Title && _g.Screen == GameScreen.CharacterSelect) _intro.PlayOnce();
+            // Detective picked: play the intro while the AI finishes the story/case and prefetches the images.
+            if (_lastScreen == GameScreen.CharacterSelect && _g.Screen == GameScreen.Incident) _intro.PlayOnce();
             _lastScreen = _g.Screen;
             _toast.transform.SetAsLastSibling();
         }
@@ -152,8 +152,7 @@ namespace MysteryGame.UI
             var pic = UIKit.Picture(box, null, "Art");
             TextureFit.Add(pic, cover: true);
             UIKit.Place(pic.rectTransform, 0, 0, 0.55f, 1, 20, 20, 10, 20);
-            if (clue.ShowsAsEvidence) g.Images.Request(clue.Id, (tex, live) => { if (pic != null) pic.texture = tex; });
-            else pic.texture = GameArt.Solid(clue.Id);
+            g.Images.Request(clue.Id, (tex, live) => { if (pic != null) pic.texture = tex; });
 
             var info = UIKit.Rect("Info", box);
             UIKit.Place(info, 0.55f, 0, 1, 1, 10, 80, 20, 20);

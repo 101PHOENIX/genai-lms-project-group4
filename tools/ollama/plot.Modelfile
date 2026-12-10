@@ -1,0 +1,5 @@
+# Plot agent (story arc + case files + ending). Case prompt ~4k tokens + ~2.5k-token JSON answer.
+FROM qwen2.5:7b
+PARAMETER num_ctx 10240
+PARAMETER num_predict 4096
+SYSTEM ""

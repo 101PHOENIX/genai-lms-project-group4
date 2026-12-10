@@ -1,0 +1,5 @@
+# Host agent (and anything that must answer in seconds): 1.5B, short answers.
+FROM qwen2.5:1.5b
+PARAMETER num_ctx 4096
+PARAMETER num_predict 300
+SYSTEM ""

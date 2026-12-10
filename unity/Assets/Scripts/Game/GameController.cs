@@ -181,6 +181,7 @@ namespace MysteryGame
         {
             if (Instance == this) Instance = null;
             _epoch++;
+            _agents?.UnloadLocalModels();
             _ui?.Dispose();
         }
 

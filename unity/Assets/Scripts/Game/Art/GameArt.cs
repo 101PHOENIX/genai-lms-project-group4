@@ -125,6 +125,8 @@ namespace MysteryGame.Art
             _ctx = ctx;
             var jobs = new List<(string key, string subject)> { (ImageKeys.CrimeScene, ImagePrompts.CrimeScene(c, ctx)) };
             foreach (var k in c.key_clues) jobs.Add((k.id, ImagePrompts.Clue(k)));
+            foreach (var f in c.false_clues) jobs.Add((f.id, ImagePrompts.Clue(f.description)));
+            foreach (var m in c.minor_clues) jobs.Add((m.id, ImagePrompts.Clue(m.description)));
             _queue.PrefetchCase(jobs, seed);
         }
 

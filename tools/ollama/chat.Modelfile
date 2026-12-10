@@ -1,0 +1,5 @@
+# Dialogue ("BuLLe" stand-in), Host and music agents: short answers, ~2-3k-token prompts.
+FROM qwen2.5:7b
+PARAMETER num_ctx 6144
+PARAMETER num_predict 700
+SYSTEM ""

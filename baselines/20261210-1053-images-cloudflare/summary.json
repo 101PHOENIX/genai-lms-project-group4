@@ -1,0 +1,66 @@
+{
+  "size": 512,
+  "repeat": 1,
+  "estimated_neurons": 130,
+  "models": {
+    "flux-2-klein-4b": {
+      "runs": 5,
+      "success_rate": 1.0,
+      "latency_p50_s": 5.58,
+      "latency_min_s": 5.23,
+      "latency_max_s": 6.63
+    }
+  },
+  "rows": [
+    {
+      "model": "flux-2-klein-4b",
+      "image": "flux-2-klein-4b\\obj01_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 6.63,
+      "bytes": 227366,
+      "error": null,
+      "object": "a red emergency button on a metal wall panel"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "image": "flux-2-klein-4b\\obj02_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 5.58,
+      "bytes": 165589,
+      "error": null,
+      "object": "a brass dormitory key with a numbered paper tag"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "image": "flux-2-klein-4b\\obj03_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 6.11,
+      "bytes": 187809,
+      "error": null,
+      "object": "a shattered glass vial with drops of neon pink liquid"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "image": "flux-2-klein-4b\\obj04_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 5.3,
+      "bytes": 162883,
+      "error": null,
+      "object": "a smartphone with a cracked screen lying on tiles"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "image": "flux-2-klein-4b\\obj05_r1.jpg",
+      "ok": true,
+      "status": 200,
+      "latency_s": 5.23,
+      "bytes": 176052,
+      "error": null,
+      "object": "a torn handwritten note folded in half"
+    }
+  ]
+}

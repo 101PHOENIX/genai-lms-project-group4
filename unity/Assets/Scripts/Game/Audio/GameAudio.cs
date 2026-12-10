@@ -47,6 +47,7 @@ namespace MysteryGame.Audio
         private int _active;            // index of the source playing the current track
         private string _currentMusic;
         private Coroutine _fade;
+        private bool _paused;
 
         public static GameAudio Instance { get; private set; }
 
@@ -78,13 +79,14 @@ namespace MysteryGame.Audio
         public static void Pause(bool paused)
         {
             if (Instance == null) return;
+            Instance._paused = paused;
             foreach (var src in Instance._music) { if (paused) src.Pause(); else src.UnPause(); }
             if (paused) Instance._sfx.Stop();
         }
 
         public static void Play(Sfx sfx)
         {
-            if (Instance == null || !SfxFiles.TryGetValue(sfx, out var file)) return;
+            if (Instance == null || Instance._paused || !SfxFiles.TryGetValue(sfx, out var file)) return;
             var clip = Instance.Load("Audio/Sfx/" + file);
             if (clip != null) Instance._sfx.PlayOneShot(clip);
         }

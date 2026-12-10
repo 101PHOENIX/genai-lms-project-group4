@@ -129,7 +129,9 @@ namespace MysteryGame.Core
             {
                 id = "k1", name = suicide ? "Half-burned note" : "Torn note", location = crime, points_to = culprit,
                 description = suicide ? $"A farewell note in {V}'s handwriting, half burned." : $"A torn note near the body, signed with the initial '{K[0]}'.",
-                image_prompt = "a torn handwritten note with a single initial on a wooden floor, spotlight",
+                image_prompt = suicide
+                    ? "a half-burned handwritten paper note with charred black edges on a wooden floor, spotlight"
+                    : "a torn handwritten note with a single initial on a wooden floor, spotlight",
             });
             string hideSpot = suicide ? ctx.DormOf(victim) : ctx.DormOf(accomplice ?? killer);
             c.key_clues.Add(new KeyClue

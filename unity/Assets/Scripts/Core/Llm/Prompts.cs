@@ -154,5 +154,6 @@ namespace MysteryGame.Core.Llm
         }
 
         public static string Clue(KeyClue k) => CaseValidator.ScrubImagePrompt(string.IsNullOrWhiteSpace(k.image_prompt) ? k.name : k.image_prompt);
+        public static string Clue(string description) => CaseValidator.ScrubImagePrompt(description ?? "");
     }
 }

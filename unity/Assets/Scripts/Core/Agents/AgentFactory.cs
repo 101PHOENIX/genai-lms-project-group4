@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Text;
 using System.Threading.Tasks;
 using MysteryGame.Core.Llm;
 
@@ -51,6 +54,39 @@ namespace MysteryGame.Core.Agents
                 try { await client.Complete(system, "Warm-up call: reply with {} only.", true); }
                 catch (LlmException) { /* server down or slow: the agents fall back on their own */ }
             }
+        }
+
+        /// <summary>
+        /// Unload local Ollama models from VRAM when the game exits (keep_alive: 0).
+        /// </summary>
+        public void UnloadLocalModels()
+        {
+            var targets = LocalAgents
+                .Select(a => a.client)
+                .Where(c => c != null && !string.IsNullOrWhiteSpace(c.BaseUrl) && !string.IsNullOrWhiteSpace(c.Model))
+                .GroupBy(c => (c.BaseUrl.TrimEnd('/'), c.Model))
+                .Select(g => g.Key)
+                .ToList();
+            if (targets.Count == 0) return;
+
+            _ = Task.Run(async () =>
+            {
+                using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) })
+                {
+                    foreach (var (baseUrl, model) in targets)
+                    {
+                        try
+                        {
+                            string root = baseUrl.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
+                                ? baseUrl.Substring(0, baseUrl.Length - 3)
+                                : baseUrl;
+                            string body = $"{{\"model\":\"{model}\",\"keep_alive\":0}}";
+                            await http.PostAsync(root + "/api/generate", new StringContent(body, Encoding.UTF8, "application/json"));
+                        }
+                        catch { /* best effort on shutdown */ }
+                    }
+                }
+            });
         }
     }
 

@@ -77,8 +77,16 @@ namespace MysteryGame.UI
             }
 
             var c = s.Case;
-            // The report photo: the real victim sprite on the floor of the crime room, in a pool of blood.
+            // Show the static composite as fallback while/if the live-generated crime scene is unavailable.
             CrimeScenePhoto.Show(_scene, G.Context, c);
+            G.Images.Request(ImageKeys.CrimeScene, (tex, live) =>
+            {
+                if (!live || tex == null || _scene == null) return;
+                var body = _scene.transform.Find("Body");
+                if (body != null) Object.Destroy(body.gameObject);
+                _scene.color = Color.white;
+                _scene.texture = tex;
+            });
             var hostTex = GameArt.Host();
             _host.texture = hostTex != null ? hostTex : GameArt.Solid("host");
             var arc = G.Run.Arc;
