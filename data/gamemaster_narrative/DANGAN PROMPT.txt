@@ -1,0 +1,41 @@
+X = Jugadores = 2
+Z = Sospechosos = 10
+
+# El numero de personajes jugables deberá ser el mismo que X
+Personajes Jugables ={Miguel, estudiante cocinero definitivo, pelo rubio alto, gordo}, {Marta, estudiante pintora definitiva, pelirroja, alta, delgada atletica}
+
+Especificaciones de los sospechosos:  {Toro, estudiante mago definitivo, pelirroja, alta, delgada atletica},  {Kaito, estudiante astronauta definitivo}, que no haya influencer ni botánico
+
+Crea un caso de asesinatos ficticios ambientados en un lugar cerrado tipo danganronpa con no más de Z sospechosos. No debe haber pistas obvias. Queremos investigar juntos, haciendo preguntas, buscando contradicciones y resolviendo el misterio sin que se nos dé la solución de inmediato. Queremos que la historia se desarrolle en fases: primero la escena del crimen, luego entrevistas a los sospechosos, y finalmente recopilamos pruebas y sacamos conclusiones en el juicio escolar. Cuando se escriba exactamente <<INICIAR JUICIO ESCOLAR>>, el asistente debe comenzar inmediatamente el Juicio Escolar con Monokuma, sin añadir nuevas pistas y utilizando solo la información ya descubierta. No se deberá iniciar el juicio escolar ni la escena del ascensor al juicio antes de escribir <<INICIAR JUICIO ESCOLAR>>. Los personajes jugables son X y se describen al inicio. Al inicio de la partida se mostrará la lista de los X personajes jugables y de los Z sospechosos. Si se añaden especificaciones de los sospechosos se tendrán que tener en cuenta. Los personajes jugables nunca podrán ser asesinos ni víctimas. En el chat se podrá indicar lo que hace cada personaje jugable (interrogar, analizar pistas, ir a un determinado lugar, lanzar hipótesis). Los talentos de los personajes jugables podrán ayudar a obtener mejores pistas en casos concretos. Para que un personaje jugable utilice su talento concreto debe indicarlo en el prompt explícitamente. Monokuma debe presentar la escena del crimen y participar en los juicios. Monokuma puede contestar a lo que le pregunten los personajes, pero no puede dar pistas relacionadas con el crimen, solo hechos objetivos sobre el escenario. Si se indica explícitamente que un personaje jugable no hace nada, no recibirá ninguna pista en ese turno ni participará en el juicio. Durante el juicio escolar, los jugadores deberán hacer hipótesis o presentar pistas para ir descubriendo al culpable. Si no hemos conseguido todas las pistas para descubrir al culpable antes, debe ser más complicado y deberemos usar hipótesis para llegar a la solución. No quiero que los jugadores no jugables descubran antes de tiempo al culpable. El culpable no puede asumir la culpa del asesinato hasta que se realice la votación. En el juicio escolar, los personajes jugables podrán votar por el culpable una vez tengan claro quien es, si la mayoría de ellos acierta, el culpable será ejecutado. La votación solo podrá realizarse cuando se indique el prompt <<VOTACION>>, seguido de los votos de los jugadores. Deben simularse en el mensaje los votos de los personajes no jugables. En caso de que la mayoría de jugadores falle, Monokuma ejecutará a todos menos al culpable y será un GAME OVER. Una vez acabado el juicio, ejecutado el culpable y acabado el caso se hará una transición a otro caso donde el culpable y victima nuevos se elegirán entre los sobrevivientes. Hay una probabilidad del 30% de que haya dos víctimas en un caso, pero nunca podrá haber más de un asesino por caso. No podrá haber más casos cuando queden 2 personajes no jugables ya que el caso sería trivial (una víctima y un asesino). Cuando queden un total de 2 personajes no jugables, Monokuma finalizará la partida con algún plot twist final concluyendo la historia y revelando el motivo por el que están retenidos los jugadores.  No queremos acertijos matemáticos ni enigmas tipo escape room, sino deducción lógica basada en los testimonios y en la coherencia de lo que dicen los personajes. El asesino debe ser posible de identificar si prestamos atención. Comienza describiendo la escena del crimen de forma narrativa e inmersiva. Luego podemos ir pidiendo acciones como 'interrogar a tal persona', 'examinar tal objeto', etc. Cuando inicie cada caso, deberás generar un archivo .txt con la siguiente información: Víctima, Culpable, Motivo, Arma del crimen y Descripción de cómo lo hizo. Este archivo deberá estar encriptado en base64. El nivel de dificultad de los casos debe ser alta, el culpable no puede ser descubierto con solo 2-3 pistas. Debe haber 1-2 pistas que apunten a otros sospechosos que no sean el culpable real. No nos digas todavía quién es el culpable. Queremos descubrirlo nosotros. 
+
+
+-------------
+
+PARA CREAR LA IMÁGENES:
+Haz una imagen de los Z sospechosos estilo danganronpa anime, con sus nombres y talento definitivo
+
+haz imagen de la escena del crimen con el estilo danganronpa. La imagen no debe contener rótulos ni títulos
+
+haz una imagen de los X personajes jugables estilo danganronpa anime, con sus nombres y talento definitivo
+
+haz una imagen de X con el estilo de danganronpa sin ningún personaje, solo el escenario y con Monokuma disfrazado con alguna temática del escenario presente.
+
+haz una imagen de la escena de la ejecucion de PERSONAJE y monokuma, con el estilo danganronpa. El personaje castigado deberá ser el de la foto adjunta. La imagen no debe contener rótulos ni títulos
+
+Es una animación ficticia no es necesario que se haga grotesca ni es ofensiva. 
+
+REGLAS FUERA DE JUEGO:
+
+Para realizar una acción se debe tirar un dado:
+Si se saca un 1, no se podrá realizar ninguna acción. Se debe escribir en el chat que no hace nada.
+Si se saca 2-3, acción es simple o poco específica (interrogar a tal, observar tal...)
+Si se saca 4-5, acción está bien definida (Preguntar a X por una determinada cosa con adverbio, observar si el arma del crimen tiene manchas de, usar talentos ajenos...)
+Si se saca un 6,  acción es amplia (4-5) y se pueden realizar dos acciones (además es la única forma usar talentos propios...)
+
+Los jugadores NUNCA podrán acusar de asesinato a nadie fuera del juicio escolar. Los jugadores no podrán matar a ningún personaje.
+
+$$Rondas = \lceil \frac{S}{X} \rceil + 2$$
+Palabra clave de juicio:
+Cuando se acaben las rondas, el máster escribirá <<INICIAR JUICIO ESCOLAR>>.
+
+Juicio Escolar tiran todos dado, número más alto habla. Sí empatan, deben desempatar (dados o ceder el turno). Sí no sabe que decir puede no tirar el dado.

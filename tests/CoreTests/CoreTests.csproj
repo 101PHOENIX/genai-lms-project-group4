@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Include="../../unity/Assets/Scripts/Core/**/*.cs" Link="Core/%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="../../narrative/sample_case.json" Link="sample_case.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../narrative/game_context.json" Link="game_context.json" CopyToOutputDirectory="PreserveNewest" />
 
   </ItemGroup>
 

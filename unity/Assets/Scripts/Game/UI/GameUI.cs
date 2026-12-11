@@ -18,6 +18,7 @@ namespace MysteryGame.UI
         private readonly Toast _toast;
         private readonly IntroVideo _intro;
         private GameScreen _lastScreen = GameScreen.Title;
+        private readonly ScreenWipe _wipe;
 
         public GameUI(GameController g)
         {
@@ -26,7 +27,7 @@ namespace MysteryGame.UI
             UIKit.EnsureEventSystem();
             _canvas = UIKit.CreateCanvas("GameUI");
             UnityEngine.Object.DontDestroyOnLoad(_canvas.gameObject);
-            UIKit.Stretch(UIKit.Panel(_canvas.transform, T.Background, "Background").rectTransform);
+            BuildBackground(_canvas.transform);
 
             Add(GameScreen.Title, new TitleScreen());
             Add(GameScreen.CharacterSelect, new CharacterSelectScreen());
@@ -38,6 +39,7 @@ namespace MysteryGame.UI
 
             _intro = new IntroVideo(_canvas.transform);
             _intro.Preload(); // open the video on the title screen, so "New Game" starts it at once
+            _wipe = ScreenWipe.Create(_canvas.transform);
             _toast = Toast.Create(_canvas.transform);
             g.Changed += Refresh;
             g.Notice += _toast.Show;
@@ -62,16 +64,45 @@ namespace MysteryGame.UI
 
         private void Refresh()
         {
+            bool changed = _g.Screen != _lastScreen;
             foreach (var kv in _screens)
             {
                 bool show = kv.Key == _g.Screen;
                 if (show) kv.Value.Refresh();
                 kv.Value.Root.gameObject.SetActive(show);
+                if (show && changed) ScreenEnter.Play(kv.Value.Root);
+            }
+            // Screen changed: close any open drop-down, then angled shutters (closed over the new screen) open with a neon edge.
+            if (changed)
+            {
+                foreach (Transform child in _canvas.transform)
+                    if (child.name == "DropBlocker") UnityEngine.Object.Destroy(child.gameObject);
+                _wipe.Play(WipeColor(_g.Screen));
             }
             // Detective picked: play the intro while the AI finishes the story/case and prefetches the images.
             if (_lastScreen == GameScreen.CharacterSelect && _g.Screen == GameScreen.Incident) _intro.PlayOnce();
             _lastScreen = _g.Screen;
+            _wipe.transform.SetAsLastSibling();
             _toast.transform.SetAsLastSibling();
+        }
+
+        private static Color WipeColor(GameScreen s) =>
+            s == GameScreen.Incident || s == GameScreen.Trial || s == GameScreen.Verdict ? T.Danger
+            : s == GameScreen.Investigation ? T.Accent2 : T.Accent;
+
+        /// <summary>Navy base, a faint diagonal hatch and a vignette, so empty space never looks flat.</summary>
+        private static void BuildBackground(Transform canvas)
+        {
+            UIKit.Stretch(UIKit.Panel(canvas, T.Background, "Background").rectTransform);
+            var hatch = UIKit.Picture(canvas, Shapes.Hatch, "Hatch");
+            UIKit.Stretch(hatch.rectTransform);
+            hatch.uvRect = new Rect(0, 0, 1920f / 22f, 1080f / 22f);
+            hatch.color = new Color(T.Accent2.r, T.Accent2.g, T.Accent2.b, 0.035f);
+            hatch.raycastTarget = false;
+            var vig = UIKit.Picture(canvas, Shapes.Vignette, "Vignette");
+            UIKit.Stretch(vig.rectTransform);
+            vig.color = new Color(0, 0, 0, 0.85f);
+            vig.raycastTarget = false;
         }
 
         public void Dispose()
@@ -214,7 +245,7 @@ namespace MysteryGame.UI
 
         public static Toast Create(Transform canvas)
         {
-            var bg = UIKit.Panel(canvas, new Color(0, 0, 0, 0.85f), "Toast");
+            var bg = UIKit.Card(canvas, new Color(0.02f, 0.03f, 0.07f, 0.92f), "Toast", T.Accent2, cut: 16);
             UIKit.Place(bg.rectTransform, 0.3f, 0, 0.7f, 0, 0, 30, 0, -90);
             bg.raycastTarget = false;
             var t = bg.gameObject.AddComponent<Toast>();

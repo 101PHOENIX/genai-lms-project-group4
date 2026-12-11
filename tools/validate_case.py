@@ -91,6 +91,34 @@ def validate(case: dict, ctx: dict) -> tuple[list[str], list[str]]:
         elif acc is not None:
             logic.append("standard case must have accomplice=null")
 
+    # Autopsy (optional since prompt v2; required fields when present)
+    aut = case.get("autopsy")
+    if aut is not None:
+        if not isinstance(aut, dict):
+            schema.append("'autopsy' must be an object")
+        else:
+            for k in ("time_of_death_window", "cause_of_death", "body_condition",
+                      "signs_of_struggle", "found_by", "found_at", "notes"):
+                if not aut.get(k):
+                    schema.append(f"autopsy missing '{k}'")
+            win = re.match(r"^\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$", str(aut.get("time_of_death_window", "")))
+            tod = re.match(r"^\s*(\d{1,2}):(\d{2})\s*$", str(case.get("time_of_death", "")))
+            if win and tod:
+                lo, hi = int(win[1]) * 60 + int(win[2]), int(win[3]) * 60 + int(win[4])
+                t = int(tod[1]) * 60 + int(tod[2])
+                inside = lo <= t <= hi if lo <= hi else (t >= lo or t <= hi)  # window may cross midnight
+                if not inside:
+                    logic.append(f"autopsy window {aut['time_of_death_window']} does not contain time_of_death {case['time_of_death']}")
+            elif aut.get("time_of_death_window"):
+                schema.append("autopsy.time_of_death_window must be 'HH:MM - HH:MM'")
+            if aut.get("found_by") not in (None, "scene") and aut.get("found_by") in (killer, acc):
+                logic.append("autopsy found_by is the killer/accomplice")
+            names = {c["id"]: c["name"] for c in ctx["characters"]}
+            text = " ".join(str(aut.get(k, "")) for k in ("cause_of_death", "body_condition", "signs_of_struggle", "notes")).lower()
+            for who in (killer, acc):
+                if who and (who.lower() in text or names.get(who, who).lower() in text):
+                    logic.append(f"autopsy names the culprit '{who}' (spoiler)")
+
     if case["crime_location"] not in places:
         logic.append(f"crime_location '{case['crime_location']}' unknown")
 

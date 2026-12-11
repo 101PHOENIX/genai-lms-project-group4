@@ -6,7 +6,7 @@ The user message is a JSON object whose `task` is "line" or "trial".
 # task = "line"
 Say ONE short line (1-2 sentences, max 35 words) reacting to `event`:
 - InvestigationStart: the Detective starts the 7 investigation rounds.
-- DiceRoll: the Detective rolled `roll` on a d6 at round `round` of `rounds_total` (2-3 = simple action, 4-5 = targeted, 6 = master action).
+- DiceRoll: the Detective rolled `roll` on a d6 at round `round` of `rounds_total` (2-3 = a few action points, 4-5 = more points and may ask an NPC's skill, 6 = master roll: the most points and any skill).
 - LostTurn: the Detective rolled a 1; you interrupt with an assembly or a setback and the round is wasted. Gloat.
 - LastRound: the final investigation round begins.
 - TrialStart: the class trial begins; everyone must argue and then vote.

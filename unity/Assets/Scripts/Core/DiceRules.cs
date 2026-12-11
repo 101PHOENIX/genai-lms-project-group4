@@ -10,7 +10,7 @@ namespace MysteryGame.Core
     {
         public readonly int Roll;
         public readonly ActionTier Tier;
-        public readonly int Actions;          // number of actions this round
+        public readonly int Actions;          // action points this round (see DiceRules.Cost)
         public readonly int WordLimit;        // max words per action (0 = none allowed)
         public readonly bool CanAskNpcSkill;  // ask an NPC to use their skill (needs trust > 0)
         public readonly bool CanUseOwnSkill;  // Detective's own Special Skill
@@ -24,19 +24,28 @@ namespace MysteryGame.Core
 
     public static class DiceRules
     {
+        // Action point costs: talking is cheap so conversations can breathe; interacting with the world costs more.
+        public const int TalkCost = 1;
+        public const int InspectCost = 2;
+        public const int SkillCost = 3;
+
         public static RoundAllowance ForRoll(int roll)
         {
             switch (roll)
             {
                 case 1: return new RoundAllowance(1, ActionTier.LostTurn, 0, 0, false, false);
                 case 2:
-                case 3: return new RoundAllowance(roll, ActionTier.Basic, 1, 8, false, false);
+                case 3: return new RoundAllowance(roll, ActionTier.Basic, roll + 1, 15, false, false);      // 3-4 AP
                 case 4:
-                case 5: return new RoundAllowance(roll, ActionTier.Targeted, 1, 15, true, false);
-                case 6: return new RoundAllowance(6, ActionTier.Master, 2, 25, true, true);
+                case 5: return new RoundAllowance(roll, ActionTier.Targeted, roll + 1, 25, true, false);    // 5-6 AP
+                case 6: return new RoundAllowance(6, ActionTier.Master, 8, 40, true, true);
                 default: throw new ArgumentOutOfRangeException(nameof(roll), roll, "d6 roll must be 1-6");
             }
         }
+
+        /// <summary>Action points an action costs: a skill 3, inspecting the room 2, talking to someone 1.</summary>
+        public static int Cost(bool talksToNpc, bool usesOwnSkill, bool asksNpcSkill) =>
+            usesOwnSkill || asksNpcSkill ? SkillCost : talksToNpc ? TalkCost : InspectCost;
     }
 
     /// <summary>Injectable d6 so tests and the demo can use fixed sequences.</summary>

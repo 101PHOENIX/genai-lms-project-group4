@@ -87,7 +87,7 @@ namespace MysteryGame.Core.Agents
         private static readonly Dictionary<HostEvent, string[]> Lines = new Dictionary<HostEvent, string[]>
         {
             { HostEvent.InvestigationStart, new[] { "The investigation begins! Seven rounds, little detective. Use them well.", "Go on, sniff around. Somebody here is hoping you don't." } },
-            { HostEvent.DiceRoll, new[] { "The die has spoken!", "Roll, roll, roll... fate is such a fun teacher.", "Tick tock. The trial gets closer with every throw." } },
+            { HostEvent.DiceRoll, new[] { "The dice have spoken!", "Roll, roll, roll... fate is such a fun teacher.", "Tick tock. The trial gets closer with every throw." } },
             { HostEvent.LostTurn, new[] { "Ding-dong! Assembly time! Oh, did that waste your round? How tragic.", "Ding-dong! Surprise inspection! No investigating for you this round." } },
             { HostEvent.LastRound, new[] { "Last round! I hope you were taking notes.", "This is your final chance. After this, we vote." } },
             { HostEvent.TrialStart, new[] { "All rise! The class trial is now in session!", "Time to argue, accuse and vote. Choose wrong, and it's game over for everyone!" } },

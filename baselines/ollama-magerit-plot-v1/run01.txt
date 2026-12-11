@@ -1,0 +1,154 @@
+{
+  "case_number": 1,
+  "case_type": "standard",
+  "victim": "mario",
+  "killer": "alba",
+  "weapon": "unknown",
+  "motive": "A competitive rivalry between Mario and Alba over the school's track and field events.",
+  "crime_location": "Chapel",
+  "time_of_death": "23:45",
+  "truth_summary": "Alba lured Mario into the Chapel, strangled him with her hands, and threw him off a balcony, then covered his body with a cloth before leaving the scene. The autopsy revealed signs of strangulation, but no weapon could be found.",
+  "crime_scene_prompt": "An anime student lying unconscious on the floor in the school Chapel, his body partially covered by a white cloth. The area around him is dimly lit by chandeliers, and the wooden pews are slightly displaced.",
+  "host_announcement": ["We found him lying unconscious on the floor of the school's chapel. We're still investigating to determine the exact cause of his unconsciousness.", "Please prepare to take a closer look at the crime scene. Any clues will be crucial to solving this case."],
+  "autopsy": {
+    "time_of_death_window": "23:30 - 23:50",
+    "cause_of_death": "Strangulation",
+    "body_condition": "Unconscious, lying on his back with the face down and partially covered by a white cloth.",
+    "signs_of_struggle": "None detected",
+    "found_by": "alba",
+    "found_at": "00:20",
+    "notes": "His hands were bound behind his back."
+  },
+  "key_clues": [
+    {
+      "id": "k1",
+      "name": "Unconscious Anime Student",
+      "location": "Chapel",
+      "description": "An anime student lying unconscious on the floor, his body partially covered by a white cloth.",
+      "points_to": "alba",
+      "requires_skill": null,
+      "image_prompt": "Unconscious anime student lying on the floor"
+    },
+    {
+      "id": "k2",
+      "name": "Displaced Wooden Pews",
+      "location": "Chapel",
+      "description": "The wooden pews are slightly displaced from their usual positions.",
+      "points_to": "alba",
+      "requires_skill": null,
+      "image_prompt": "Displaced wooden pews"
+    },
+    {
+      "id": "k3",
+      "name": "White Cloth",
+      "location": "Chapel",
+      "description": "A white cloth covering part of the victim's body.",
+      "points_to": "alba",
+      "requires_skill": null,
+      "image_prompt": "White cloth"
+    },
+    {
+      "id": "k4",
+      "name": "Wrist Marks",
+      "location": "Chapel",
+      "description": "Visible wrist marks indicating where Alba bound Mario's hands.",
+      "points_to": "alba",
+      "requires_skill": null,
+      "image_prompt": "Wrist marks"
+    }
+  ],
+  "minor_clues": [
+    {
+      "id": "m1",
+      "location": "Chapel",
+      "description": "Angela, who had seen Alba leave the Chapel, mentioned hearing Alba humming a tune she knew only she could sing.",
+      "source": "angela"
+    },
+    {
+      "id": "m2",
+      "location": "Chapel",
+      "description": "Serafettin found a hidden message written on a small piece of paper with an ID badge in the Chapel's pews.",
+      "source": "serafettin"
+    },
+    {
+      "id": "m3",
+      "location": "Chapel",
+      "description": "The chapel's door was slightly ajar when it was discovered.",
+      "source": "pablo"
+    }
+  ],
+  "false_clues": [
+    {
+      "id": "f1",
+      "location": "Chapel",
+      "description": "Chechu, who claims to have been dancing in the Dance Room, says he heard Alba talking to someone in the Chapel.",
+      "planted_by": "chechu",
+      "points_to": "mario"
+    },
+    {
+      "id": "f2",
+      "location": "Chapel",
+      "description": "Pablo said he saw Alba reading a book in the library earlier that night.",
+      "planted_by": "pablo",
+      "points_to": "mario"
+    },
+    {
+      "id": "f3",
+      "location": "Chapel",
+      "description": "Jesus, the nurse, says he heard Alba screaming for help moments before the body was found.",
+      "planted_by": "jesus",
+      "points_to": "mario"
+    }
+  ],
+  "npc_secrets": [
+    {
+      "character": "alba",
+      "alibi": "She was playing a flute in the Music Room with Chechu.",
+      "is_lying": true,
+      "secret": "Alba had a crush on Mario and was trying to break his relationship with her best friend, Chechu.",
+      "knows": ["k1", "m1"]
+    },
+    {
+      "character": "mario",
+      "alibi": "He was training in the Gym with other students.",
+      "is_lying": true,
+      "secret": "Mário was not in the Chapel because he had received a transfer to another school.",
+      "knows": ["m1", "k2", "k3", "k4"]
+    },
+    {
+      "character": "chechu",
+      "alibi": "He was practicing his dance moves in the Dance Room with Andrea.",
+      "is_lying": true,
+      "secret": "Chechu had a history with Alba and was trying to help her by providing false alibi.",
+      "knows": ["m1", "k2", "k3", "k4"]
+    },
+    {
+      "character": "andrea",
+      "alibi": "She was studying in the Library with Serafettin.",
+      "is_lying": true,
+      "secret": "Andrea had a secret crush on Serafettin and was trying to sabotage their relationship.",
+      "knows": ["m1"]
+    },
+    {
+      "character": "pablo",
+      "alibi": "He was reading a book in the Library with Jesü.",
+      "is_lying": true,
+      "secret": "Pablo was a spy for a rival school and was trying to gather information about the investigation.",
+      "knows": ["m1", "k2", "k3", "k4"]
+    },
+    {
+      "character": "jesus",
+      "alibi": "He was working in the Infirmary with Jesus.",
+      "is_lying": true,
+      "secret": "Jesus had a secret crush on Jesu and was trying to sabotage their relationship.",
+      "knows": ["m1", "k2", "k3", "k4"]
+    },
+    {
+      "character": "serafettin",
+      "alibi": "He was helping Serafettin in the Library with Jesü.",
+      "is_lying": true,
+      "secret": "Serafettin had a secret crush on Jesu and was trying to sabotage their relationship.",
+      "knows": ["m1", "k2", "k3", "k4"]
+    }
+  ]
+}

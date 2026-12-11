@@ -56,7 +56,7 @@ namespace MysteryGame.UI
 
         private RectTransform Column(string header, float xMin, float xMax)
         {
-            var panel = UIKit.Panel(Root, T.Panel, header);
+            var panel = UIKit.Card(Root, T.Panel, header, new Color(T.Accent2.r, T.Accent2.g, T.Accent2.b, 0.6f), cut: 24);
             UIKit.Place(panel.rectTransform, xMin, 0.03f, xMax, 1, 0, 0, 0, 100);
             var title = UIKit.Label(panel.transform, header, T.Body, color: T.Accent2, style: FontStyle.Bold);
             UIKit.Place(title.rectTransform, 0, 1, 1, 1, 14, -44, 14, 8);

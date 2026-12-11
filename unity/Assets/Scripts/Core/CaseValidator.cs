@@ -38,7 +38,7 @@ namespace MysteryGame.Core
 
         private static readonly (string pattern, string safe)[] ImageSubstitutes =
         {
-            (@"\bbloody\b", "neon pink"), (@"\bblood\w*", "bright neon pink liquid"), (@"\bgore\w*", "mess"),
+            (@"\bbloody\b", "dark red stained"), (@"\bblood\w*", "dark red liquid"), (@"\bgore\w*", "mess"),
             (@"\bcorpse\w*", "unconscious anime character"), (@"\bdead body\b", "unconscious anime character"),
             (@"\bwound\w*", "mark"), (@"\bstab\w*", "sharp object"), (@"\bgun\w*", "metal object"),
             (@"\bknife\b|\bknives\b", "kitchen utensil"), (@"\bkill\w*", "attack"), (@"\bmurder\w*", "incident"),
@@ -171,7 +171,9 @@ namespace MysteryGame.Core
             }
 
             // --- key clues
-            var skillOwners = ctx.characters.Where(ch => ctx.alive.Contains(ch.id) && ch.id != c.victim && ch.HasSkill).ToList();
+            // The killer / accomplice never own the skill that opens a key clue: they would be unlocking the evidence against themselves.
+            var skillOwners = ctx.characters.Where(ch => ctx.alive.Contains(ch.id) && ch.id != c.victim && ch.HasSkill
+                                                        && ch.id != c.killer && ch.id != c.accomplice).ToList();
             int locked = 0;
             foreach (var k in c.key_clues)
             {
@@ -267,9 +269,94 @@ namespace MysteryGame.Core
                 : c.crime_scene_prompt);
             if (string.IsNullOrWhiteSpace(c.host_announcement))
                 c.host_announcement = $"Ding-dong! A body has been discovered in the {ctx.DisplayLocation(c.crime_location)}! The investigation begins... now!";
+            log.AddRange(FixInitials(c, ctx));
             CleanTexts(c);
             return log;
         }
+
+        // ------------------------------------------------------------------ initials (VERY IMPORTANT rule)
+
+        // A letter written as an initial: 'M', "M.", “J”, "initial M", "initials M.S.", "signed M.".
+        private static readonly Regex QuotedLetter = new Regex(@"['""“”‘’]([A-ZÁÉÍÓÚÑ])\.?(?:[A-ZÁÉÍÓÚÑ]\.?)*['""“”‘’]");
+        private static readonly Regex NamedInitial = new Regex(@"\b(?:initials?|letter|signed(?: with)?)\s+(?:the\s+)?(?:initials?\s+|letter\s+)?([A-ZÁÉÍÓÚÑ])(?:\.|\b)");
+
+        /// <summary>The initial a clue text shows (folded: 'Á' -> 'A'), or null if it shows none.</summary>
+        public static char? InitialIn(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            var m = NamedInitial.Match(text);
+            if (!m.Success) m = QuotedLetter.Match(text); // a lone quoted capital: "a faint impression of a 'J'"
+            if (!m.Success) return null;
+            string f = Fold(m.Groups[1].Value);
+            return f.Length > 0 ? char.ToUpperInvariant(f[0]) : (char?)null;
+        }
+
+        /// <summary>The initial of a character's name, as written on paper ("Ángela" -> 'A').</summary>
+        public static char? InitialOf(string characterId, GameContext ctx)
+        {
+            string name = ctx?.Character(characterId)?.name;
+            string f = Fold(name ?? "");
+            return f.Length > 0 ? char.ToUpperInvariant(f[0]) : (char?)null;
+        }
+
+        /// <summary>
+        /// VERY IMPORTANT: a clue that shows an initial (torn note, signature, monogram...) must show the initial of
+        /// the person it points to, and its picture must draw exactly that letter. Fixes the text when the LLM wrote
+        /// another letter, and pins the letter in the image prompt.
+        /// </summary>
+        public static List<string> FixInitials(CaseFile c, GameContext ctx)
+        {
+            var log = new List<string>();
+            foreach (var k in c.key_clues ?? new List<KeyClue>())
+            {
+                var shown = InitialIn(k.description) ?? InitialIn(k.name);
+                if (shown == null) continue;
+                var want = InitialOf(k.points_to, ctx) ?? shown.Value;
+                if (want != shown.Value)
+                {
+                    k.description = ReplaceInitial(k.description, shown.Value, want);
+                    k.name = ReplaceInitial(k.name, shown.Value, want);
+                    log.Add($"key clue {k.id}: initial '{shown}' changed to '{want}' ({ctx.NameOf(k.points_to)})");
+                }
+                k.image_prompt = PinInitial(string.IsNullOrWhiteSpace(k.image_prompt) ? k.name : k.image_prompt, want);
+            }
+            foreach (var f in c.false_clues ?? new List<FalseClue>())
+            {
+                var shown = InitialIn(f.description);
+                if (shown == null) continue;
+                var want = InitialOf(f.points_to, ctx) ?? shown.Value;
+                if (want == shown.Value) continue;
+                f.description = ReplaceInitial(f.description, shown.Value, want);
+                log.Add($"false clue {f.id}: initial '{shown}' changed to '{want}' ({ctx.NameOf(f.points_to)})");
+            }
+            return log;
+        }
+
+        /// <summary>Swap the letter where it is written as an initial ('J', "initial J", "signed J.") - never the article "A".</summary>
+        private static string ReplaceInitial(string text, char from, char to)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            string Swap(Match m)
+            {
+                var g = m.Groups[1];
+                if (Fold(g.Value).ToUpperInvariant() != from.ToString()) return m.Value;
+                return m.Value.Substring(0, g.Index - m.Index) + to + m.Value.Substring(g.Index - m.Index + g.Length);
+            }
+            text = NamedInitial.Replace(text, Swap);
+            return QuotedLetter.Replace(text, Swap);
+        }
+
+        /// <summary>Image prompt that draws exactly one handwritten letter (any other quoted letter is replaced).</summary>
+        public static string PinInitial(string prompt, char letter)
+        {
+            prompt = (prompt ?? "").Trim().TrimEnd('.');
+            prompt = QuotedLetter.Replace(prompt, $"\"{letter}\"");
+            if (prompt.Contains(LetterMarker)) return prompt;
+            return prompt + $", {LetterMarker}\"{letter}\" (VERY IMPORTANT: the letter {letter}, nothing else written)";
+        }
+
+        /// <summary>Marks an image prompt that must draw text (LiveImageQueue then drops its "no text" suffix).</summary>
+        public const string LetterMarker = "the only writing visible is one large clear handwritten capital letter ";
 
         /// <summary>Text the player reads: no glyphs the UI font lacks, no stray rich-text tags.</summary>
         public static void CleanTexts(CaseFile c)

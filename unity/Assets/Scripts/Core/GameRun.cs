@@ -76,21 +76,44 @@ namespace MysteryGame.Core
         }
     }
 
-    /// <summary>Where each NPC is standing during a round. Re-rolled every round so the school feels alive.</summary>
+    /// <summary>Where each NPC is standing. Placed once when the investigation starts; they stay put for the whole case.</summary>
     public static class Whereabouts
     {
+        /// <param name="pinned">NPCs that must stand in a given place (e.g. the owner of a skill that opens a key clue
+        /// waits in that clue's room, so the clue can always be reached). Unknown NPCs / places are ignored.</param>
         public static Dictionary<string, string> Place(IEnumerable<string> npcIds, IReadOnlyList<string> locations, Random rng,
-                                                       string dormPrefix = "dorm_")
+                                                       string dormPrefix = "dorm_", IReadOnlyDictionary<string, string> pinned = null)
         {
             var result = new Dictionary<string, string>();
             if (locations.Count == 0) return result;
             foreach (var id in npcIds)
             {
+                if (pinned != null && pinned.TryGetValue(id, out var at) && locations.Contains(at)) { result[id] = at; continue; }
                 // 1 in 3 chance the NPC is in their own dorm, otherwise any location.
                 string own = dormPrefix + id;
                 result[id] = locations.Contains(own) && rng.Next(3) == 0 ? own : locations[rng.Next(locations.Count)];
             }
             return result;
+        }
+
+        /// <summary>
+        /// For every skill-locked key clue, the NPC (among <paramref name="npcIds"/>) who has that skill, pinned to the
+        /// clue's room. First clue wins if one NPC opens two clues in different rooms.
+        /// </summary>
+        public static Dictionary<string, string> SkillOwnersAtClues(CaseFile c, GameContext ctx, IEnumerable<string> npcIds,
+                                                                    IEnumerable<string> foundClues = null)
+        {
+            var pins = new Dictionary<string, string>();
+            if (c?.key_clues == null || ctx == null) return pins;
+            var found = new HashSet<string>(foundClues ?? Enumerable.Empty<string>());
+            var npcs = npcIds.ToList();
+            foreach (var k in c.key_clues)
+            {
+                if (string.IsNullOrEmpty(k.requires_skill) || found.Contains(k.id)) continue;
+                var owner = npcs.FirstOrDefault(id => !pins.ContainsKey(id) && ctx.SkillOf(id) == k.requires_skill);
+                if (owner != null) pins[owner] = k.location;
+            }
+            return pins;
         }
     }
 }

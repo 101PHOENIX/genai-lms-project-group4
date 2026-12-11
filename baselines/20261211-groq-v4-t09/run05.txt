@@ -1,0 +1,73 @@
+{
+  "case_number": 1,
+  "case_type": "standard",
+  "victim": "angela",
+  "killer": "marco",
+  "accomplice": null,
+  "weapon": "metal weight",
+  "motive": "Marco feared his secret relationship with Angela would be exposed and acted to silence her.",
+  "crime_location": "library",
+  "time_of_death": "23:35",
+  "truth_summary": "Marco entered the library after hours and struck Angela on the head with a metal weight, causing fatal trauma. He placed his rosary nearby to mislead investigators and fled. The hidden surveillance log captured his presence, confirming his guilt.",
+  "crime_scene_prompt": "A girl lies motionless on the library floor, eyes closed, one arm stretched forward, a toppled chair beside her, soft lamp light casting shadows over scattered books.",
+  "host_announcement": "A scream echoes through the hallway as a motionless figure is discovered among the stacks. The school holds its breath.",
+  "autopsy": {
+    "time_of_death_window": "23:20 - 23:40",
+    "cause_of_death": "Severe cranial trauma from a heavy impact with a blunt object",
+    "body_condition": "Unconscious posture, eyes open, no visible external wounds",
+    "signs_of_struggle": "None",
+    "found_by": "pablo",
+    "found_at": "07:45",
+    "notes": "A faint imprint of a metal weight on the victim's skull suggests the impact came from above."
+  },
+  "key_clues": [
+    {
+      "id": "k1",
+      "name": "Chapel page",
+      "location": "chapel",
+      "description": "Torn page with one large handwritten capital \"M\" pressed into the inked margin.",
+      "points_to": "marco",
+      "requires_skill": null,
+      "image_prompt": "one large handwritten capital \"M\" on a torn paper fragment"
+    },
+    {
+      "id": "k2",
+      "name": "Security log",
+      "location": "dorm_doruk",
+      "description": "Printout of the dorm door camera showing Marco entering the library at 23:30.",
+      "points_to": "marco",
+      "requires_skill": "Engineer",
+      "image_prompt": "close-up of a security log printout with timestamp 23:30 and a silhouette labeled \"Marco\""
+    },
+    {
+      "id": "k3",
+      "name": "Rosary",
+      "location": "library",
+      "description": "A prayer rosary with an engraved \"M\" lying near the victim.",
+      "points_to": "marco",
+      "requires_skill": null,
+      "image_prompt": "close-up of a silver rosary with one large engraved capital \"M\""
+    },
+    {
+      "id": "k4",
+      "name": "Metal weight fingerprint",
+      "location": "library",
+      "description": "Partial fingerprint on a metal weight matching Mario's hand pattern.",
+      "points_to": "mario",
+      "requires_skill": null,
+      "image_prompt": "close-up of a metal weight with a clear fingerprint impression"
+    }
+  ],
+  "minor_clues": [
+    {
+      "id": "m1",
+      "location": "swimming_pool",
+      "description": "Alba says she was practicing laps at 23:00 and left the pool shortly after.",
+      "source": "alba"
+    },
+    {
+      "id": "m2",
+      "location": "gym",
+      "description": "Mario says he was lifting weights until 23:20, then walked to the library.",
+      "source": "mario"
+    }]}

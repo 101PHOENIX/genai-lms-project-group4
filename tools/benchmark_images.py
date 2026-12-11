@@ -5,7 +5,8 @@ Free tier (observed 2026-11-23): 1 image every 45 s per IP -> the script waits
 the limit is lifted; pass --interval 0.
 
 Usage:
-  python tools/benchmark_images.py --runs 5
+  python tools/benchmark_images.py --runs 5               # FLUX.2 klein 4B (model=klein), same as the game
+  python tools/benchmark_images.py --runs 5 --model ""     # Pollinations' default model
 Standard library only.
 """
 from __future__ import annotations
@@ -40,17 +41,19 @@ def main() -> int:
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--interval", type=float, default=46.0)
     ap.add_argument("--size", type=int, default=512)
+    ap.add_argument("--model", default="klein", help="Pollinations image model (klein = FLUX.2 klein 4B, needs a key); empty = default")
     a = ap.parse_args()
 
-    key = os.environ.get("POLLINATIONS_KEY")
-    out = ROOT / "baselines" / f"{datetime.now():%Y%m%d-%H%M}-images"
+    key = os.environ.get("POLLINATIONS_API_KEY") or os.environ.get("POLLINATIONS_KEY")
+    out = ROOT / "baselines" / f"{datetime.now():%Y%m%d-%H%M}-images{'-' + a.model if a.model else ''}"
     out.mkdir(parents=True, exist_ok=True)
     prompts = load_prompts()
     rows = []
     for i in range(a.runs):
         p = STYLE + prompts[i % len(prompts)] + SUFFIX
         url = ("https://image.pollinations.ai/prompt/" + urllib.parse.quote(p) +
-               f"?width={a.size}&height={a.size}&nologo=true&seed={1000 + i}")
+               f"?width={a.size}&height={a.size}&nologo=true&seed={1000 + i}" +
+               (f"&model={urllib.parse.quote(a.model)}" if a.model else ""))
         headers = {"User-Agent": "mystery-game-bench/0.1"}
         if key:
             headers["Authorization"] = f"Bearer {key}"
@@ -84,7 +87,7 @@ def main() -> int:
         "success_rate": sum(r["ok"] for r in rows) / len(rows),
         "latency_p50_s": statistics.median(lat) if lat else None,
         "latency_max_s": lat[-1] if lat else None,
-        "interval_s": a.interval, "keyed": bool(key), "rows": rows,
+        "interval_s": a.interval, "keyed": bool(key), "model": a.model or "default", "rows": rows,
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "rows"}, indent=2))
