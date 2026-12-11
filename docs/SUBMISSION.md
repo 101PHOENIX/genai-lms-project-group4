@@ -37,9 +37,9 @@ elements to generate results aligned with the challenge?*
 | Content | Source |
 | --- | --- |
 | Case-file generator (system role, hard rules, self-check, output schema) | `narrative/master_system_prompt.md` |
-| NPC dialogue prompt and its JSON reply schema | `dialogue/` |
+| NPC dialogue prompt and its JSON reply schema | `narrative/action_system_prompt.md`, `dialogue/schema.py`, `PROMPT_LOG.md` P-007 |
 | Image prompts: character sprite, expression, background, key clue, map | `PROMPT_LOG.md` P-004 |
-| Music and sound prompts | `PROMPT_LOG.md` |
+| Plot, Host and music agent prompts; intro video and score | `PROMPT_LOG.md` P-008 to P-012 |
 | Table of prompting techniques used | `PROMPT_LOG.md` → Prompting techniques used |
 
 ## 5. Iterative prompt design process
@@ -60,7 +60,7 @@ elements to generate results aligned with the challenge?*
 | --- | --- |
 | What is playable end to end, what is shown as separate modules | Build, README → Status |
 | Test and validation results | CI run on `main` (`.github/workflows/ci.yml`) |
-| Prompt-injection results against the NPCs | `tests/injection/` |
+| Prompt-injection results against the NPCs | `PROMPT_LOG.md` P-014, `tests/injection/`, `tools/run_injection.py` |
 
 ## 7. Creativity and innovation
 
@@ -80,5 +80,26 @@ of individual contributions?*
 | Content | Source |
 | --- | --- |
 | Pairs, owners, deliverables | `docs/TASK_DISTRIBUTION.md` |
+| Who did each change | Team column of `ITERATION_LOG.md`, signatures in `PROMPT_LOG.md` |
 | Contracts between teams (case file, NPC reply) | `narrative/sample_case.json`, `dialogue/schema.py` |
 | Contribution history | GitHub commits and pull requests |
+
+## 9. Annex: what we did with the jury self-critique
+
+| Content | Source |
+| --- | --- |
+| Each objection of the 25 Nov self-critique, its status and the evidence | `docs/SELF_CRITIQUE_FOLLOWUP.md` |
+
+## 10. Declaration
+
+Required by the brief. Text for the PDF, to be confirmed by every member before submission:
+
+> We declare that this work has been done by the members of Group 4 listed above for the
+> GenAI & LMs course, and that it has not been submitted, in whole or in part, for
+> evaluation in any other course.
+
+## Not in the PDF
+
+Do not attach or link `characters*.zip`, `_incoming/`, `_backup_*/` or LaTeX build files
+(`docs/*.aux`, `*.log`, `*.out`, `*.toc`); they are git-ignored.
+

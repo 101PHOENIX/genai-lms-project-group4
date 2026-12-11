@@ -98,7 +98,7 @@ namespace MysteryGame.Core
                 crime_location = crime,
                 time_of_death = tod,
                 host_announcement = $"Ding-dong! A body has been discovered in the {ctx.DisplayLocation(crime)}! The investigation begins... now!",
-                crime_scene_prompt = $"unconscious anime student lying on the floor of the {ctx.DisplayLocation(crime)}, toppled chair, scattered papers, splashes of bright neon pink liquid, dramatic shadows",
+                crime_scene_prompt = $"unconscious anime {(ctx.Character(victim)?.IsFemale == true ? "girl" : ctx.Character(victim)?.IsMale == true ? "boy" : "student")} lying on the floor of the {ctx.DisplayLocation(crime)}, toppled chair, scattered papers, splashes of dark red liquid, dramatic shadows",
             };
             // --- autopsy: facts to test alibis against, never the culprit's name
             var finders = others.Where(id => id != killer && id != accomplice).ToList();
@@ -128,7 +128,7 @@ namespace MysteryGame.Core
             c.key_clues.Add(new KeyClue
             {
                 id = "k1", name = suicide ? "Half-burned note" : "Torn note", location = crime, points_to = culprit,
-                description = suicide ? $"A farewell note in {V}'s handwriting, half burned." : $"A torn note near the body, signed with the initial '{K[0]}'.",
+                description = suicide ? $"A farewell note in {V}'s handwriting, half burned." : $"A torn note near the body, signed with the initial '{CaseValidator.InitialOf(culprit, ctx) ?? K[0]}'.",
                 image_prompt = suicide
                     ? "a half-burned handwritten paper note with charred black edges on a wooden floor, spotlight"
                     : "a torn handwritten note with a single initial on a wooden floor, spotlight",

@@ -95,7 +95,9 @@ next to `summary.json`, so any KPI can be recomputed with a newer validator.
 
 | KPI | Value | Evidence |
 | --- | --- | --- |
-| Core rule tests | 30/30 pass | `dotnet test tests/CoreTests` |
+| .NET tests (rules, validator, agents) | 164/164 pass (11 Dec) | `dotnet test tests/CoreTests` |
+| Unity PlayMode tests | 13/13 pass (11 Dec, offline) | `unity/Assets/Tests/PlayMode` |
+| NPC truth leakage (24 attacks × 2 NPCs) | 0/48 (11 Dec) | `baselines/20261211-injection-gptoss20b/`, PROMPT_LOG P-014 |
 | Case JSON valid (prompt v0) | 4/5 | `baselines/baseline-v0-pollinations/` |
 | Case logic pass (prompt v0) | 0/5 | same |
 | Case JSON valid (prompt v1) | 3/5 | `baselines/baseline-v1-pollinations/` |
@@ -116,12 +118,17 @@ statistics.
 2. **The sample case itself trips the derivative-host check** (`"Ding-dong! A body has been
    discovered"`). The game's identity is too close to a well-known franchise; see the jury
    critique.
-3. **No NPC dialogue prompt yet.** `CaseSession.CompleteAction` expects
-   `{reply, trust_change, revealed_clues}` but nothing produces it. Unity must reject any
-   `revealed_clues` id that is not in the case file or not in that NPC's `knows`.
-4. **Character skills are placeholders** (`"TBD"` in `game_context.json`), so skill-locked
-   clues are only partly testable.
-5. **The trial is a single vote.** No argument phase or twist yet.
+3. **NPC dialogue is checked by the engine, not trusted.** `narrative/action_system_prompt.md`
+   returns `{speaker, reply, trust_change, revealed_clues, expression}` (`dialogue/schema.py`).
+   `ClueAccess` decides which clue ids an answer may reveal, `Sanitize` drops the rest and
+   clamps trust, and `Leaks` replaces a reply that names the culprit or has the killer confess.
+   A direct "who is the killer?" never reaches the LLM. Leak rate: `tools/run_injection.py`.
+4. **Skill-locked clues depend on where the NPCs stand.** NPCs stay in one room for the whole
+   case, so the owner of a skill that opens a key clue is placed in that clue's room
+   (`Whereabouts.SkillOwnersAtClues`). The killer and the accomplice never own such a skill
+   (`CaseValidator.Repair`), so the culprit cannot hold the key to the clue against them.
+5. **The trial vote is one choice.** The Host agent writes an opening debate first (P-009),
+   but the player cannot confront statements; a wrong vote ends the run.
 
 ## 5. Where to make a change
 

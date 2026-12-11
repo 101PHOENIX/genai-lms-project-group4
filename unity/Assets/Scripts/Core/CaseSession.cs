@@ -47,7 +47,7 @@ namespace MysteryGame.Core
         public RoundAllowance RollForRound()
         {
             if (Phase != CasePhase.Investigation) throw new InvalidOperationException("Not investigating");
-            if (ActionsLeft > 0) throw new InvalidOperationException("Finish current round first");
+            if (ActionsLeft > 0) throw new InvalidOperationException("Finish current round first (or EndRoundEarly)");
             Round++;
             var a = DiceRules.ForRoll(_dice.Roll());
             Current = a;
@@ -73,11 +73,17 @@ namespace MysteryGame.Core
                 if (!a.CanAskNpcSkill) return "Asking for an NPC's skill needs a 4 or more.";
                 if (targetNpc == null || !Trust.WillUseSkill(targetNpc)) return "They don't trust you enough to help.";
             }
+            int cost = DiceRules.Cost(targetNpc != null, usesOwnSkill, asksNpcSkill);
+            if (cost > ActionsLeft) return $"Needs {cost} action points (you have {ActionsLeft}).";
             return null;
         }
 
-        /// <summary>Consume one action after the LLM answered. trustChange comes from the LLM response.</summary>
-        public void CompleteAction(string targetNpc, int trustChange, IEnumerable<string> revealedClueIds)
+        /// <summary>
+        /// Spend the action's points after the LLM answered. trustChange comes from the LLM response.
+        /// <paramref name="cost"/> is DiceRules.Cost for the action (1 = talk).
+        /// </summary>
+        public void CompleteAction(string targetNpc, int trustChange, IEnumerable<string> revealedClueIds, int cost = DiceRules.TalkCost,
+                                   bool free = false)
         {
             if (ActionsLeft <= 0) throw new InvalidOperationException("No actions left");
             if (!string.IsNullOrEmpty(targetNpc)) Trust.Apply(targetNpc, trustChange);
@@ -87,8 +93,16 @@ namespace MysteryGame.Core
                 var kc = Case.key_clues.FirstOrDefault(k => k.id == id);
                 if (kc != null) KeyClueFound?.Invoke(kc);
             }
-            ActionsLeft--;
+            if (!free) ActionsLeft = Math.Max(0, ActionsLeft - Math.Max(1, cost));
             if (ActionsLeft == 0) EndRound();
+        }
+
+        /// <summary>The Detective gives up the points left this round (the last round then goes to the trial).</summary>
+        public void EndRoundEarly()
+        {
+            if (Phase != CasePhase.Investigation || ActionsLeft <= 0) return;
+            ActionsLeft = 0;
+            EndRound();
         }
 
         private void EndRound()

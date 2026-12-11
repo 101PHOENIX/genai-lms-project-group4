@@ -4,10 +4,12 @@ Providers (pick with --provider):
   pollinations  free, no key (default baseline)        POST https://text.pollinations.ai/openai
   gemini        needs env GEMINI_API_KEY (Google AI Studio)
   groq          needs env GROQ_API_KEY
+  ollama        local, no key: OpenAI-compatible server at OLLAMA_URL (default http://localhost:11434/v1)
 
 Usage:
   python tools/benchmark_llm.py --provider pollinations --runs 10
-  python tools/benchmark_llm.py --provider gemini --runs 20 --model gemini-2.5-flash
+  python tools/benchmark_llm.py --provider gemini --runs 20 --model gemini-flash-latest
+  python tools/benchmark_llm.py --provider ollama --model magerit-plot --runs 3 --interval 0
 
 Writes raw outputs to baselines/<label>/ and a summary JSON; prints the KPI table.
 Standard library only.
@@ -30,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_case import parse_llm_json, validate  # noqa: E402
 
-TIMEOUT = 120
+TIMEOUT = int(os.environ.get("BENCH_TIMEOUT", "120"))  # CPU-only local models need ~900
 
 
 def _post(url: str, body: dict, headers: dict | None = None) -> dict:
@@ -38,16 +40,32 @@ def _post(url: str, body: dict, headers: dict | None = None) -> dict:
         url, data=json.dumps(body).encode(), method="POST",
         headers={"Content-Type": "application/json", "User-Agent": "mystery-game-bench/0.1", **(headers or {})},
     )
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-        return json.loads(r.read().decode())
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        # Keep the provider's reason (e.g. Groq 400 "json_validate_failed") in the error the run records.
+        detail = e.read().decode(errors="replace")[:300]
+        raise urllib.error.HTTPError(e.url, e.code, f"{e.reason}: {detail}", e.headers, None) from None
+
+
+JSON_MODE_FALLBACKS: list[int] = []  # calls the game would also have retried without JSON mode
+TEMPERATURE = 0.9  # set by --temperature; the game uses llm_config.json "cases.temperature"
 
 
 def call(provider: str, model: str | None, system: str, user: str, seed: int = 0) -> str:
-    """One completion. 402/429 (rate limit) -> back off and retry up to 4 times."""
+    """One completion. 402/429 (rate limit) -> back off and retry up to 4 times.
+    400 "json_validate_failed" -> retry once without JSON mode, as the game's LlmClient does."""
+    json_mode = True
     for attempt in range(5):
         try:
-            return _call_once(provider, model, system, user, seed)
+            return _call_once(provider, model, system, user, seed, json_mode)
         except urllib.error.HTTPError as e:
+            if e.code == 400 and json_mode and "json" in str(e.reason).lower():
+                json_mode = False
+                JSON_MODE_FALLBACKS.append(1)
+                print("   JSON mode rejected (400), retrying without it", flush=True)
+                continue
             if e.code not in (402, 429, 503) or attempt == 4:
                 raise
             wait = 15 * (attempt + 1)
@@ -56,7 +74,7 @@ def call(provider: str, model: str | None, system: str, user: str, seed: int = 0
     raise RuntimeError("unreachable")
 
 
-def _call_once(provider: str, model: str | None, system: str, user: str, seed: int) -> str:
+def _call_once(provider: str, model: str | None, system: str, user: str, seed: int, json_mode: bool = True) -> str:
     if provider == "pollinations":
         body = {"model": model or "openai", "seed": seed, "messages": [
             {"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -64,19 +82,26 @@ def _call_once(provider: str, model: str | None, system: str, user: str, seed: i
         return _post("https://text.pollinations.ai/openai", body)["choices"][0]["message"]["content"]
     if provider == "groq":
         key = os.environ["GROQ_API_KEY"]
-        body = {"model": model or "llama-3.3-70b-versatile", "messages": [
-            {"role": "system", "content": system}, {"role": "user", "content": user}],
-            "response_format": {"type": "json_object"}, "temperature": 0.9}
+        body = {"model": model or "openai/gpt-oss-120b", "messages": [  # llama-3.3-70b retired 2026-08-16
+            {"role": "system", "content": system}, {"role": "user", "content": user}], "temperature": TEMPERATURE}
+        if json_mode:
+            body["response_format"] = {"type": "json_object"}
         return _post("https://api.groq.com/openai/v1/chat/completions", body,
                      {"Authorization": f"Bearer {key}"})["choices"][0]["message"]["content"]
     if provider == "gemini":
         key = os.environ["GEMINI_API_KEY"]
-        m = model or "gemini-2.5-flash"
+        m = model or "gemini-flash-latest"
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.9}}
+                "generationConfig": {"responseMimeType": "application/json", "temperature": TEMPERATURE}}
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
         return _post(url, body, {"x-goog-api-key": key})["candidates"][0]["content"]["parts"][0]["text"]
+    if provider == "ollama":
+        base = os.environ.get("OLLAMA_URL", "http://localhost:11434/v1").rstrip("/")
+        body = {"model": model or "qwen2.5:3b", "messages": [
+            {"role": "system", "content": system}, {"role": "user", "content": user}],
+            "response_format": {"type": "json_object"}, "temperature": TEMPERATURE}
+        return _post(base + "/chat/completions", body)["choices"][0]["message"]["content"]
     raise ValueError(provider)
 
 
@@ -90,7 +115,7 @@ def pct(xs: list[float], p: float) -> float:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--provider", default="pollinations", choices=["pollinations", "gemini", "groq"])
+    ap.add_argument("--provider", default="pollinations", choices=["pollinations", "gemini", "groq", "ollama"])
     ap.add_argument("--model")
     ap.add_argument("--runs", type=int, default=10)
     ap.add_argument("--prompt", default=str(ROOT / "narrative" / "master_system_prompt.md"))
@@ -98,9 +123,18 @@ def main() -> int:
     ap.add_argument("--retry", action="store_true", help="on failure, send errors back once (measures 'valid after retry')")
     ap.add_argument("--label")
     ap.add_argument("--interval", type=float, default=5.0, help="seconds between calls (free tiers rate-limit)")
+    ap.add_argument("--temperature", type=float, default=0.9, help="sampling temperature")
+    ap.add_argument("--few-shot", action="store_true",
+                    help="append narrative/sample_case.json to the system prompt as a worked example")
     a = ap.parse_args()
+    global TEMPERATURE
+    TEMPERATURE = a.temperature
 
     system = Path(a.prompt).read_text(encoding="utf-8")
+    if a.few_shot:
+        example = (ROOT / "narrative" / "sample_case.json").read_text(encoding="utf-8")
+        system += ("\n\n# Worked example\nA valid case file for an earlier playthrough. Match its format, depth and "
+                   "fairness; never reuse its victim, killer, weapon or clues.\n```json\n" + example + "\n```\n")
     ctx = json.loads(Path(a.context).read_text(encoding="utf-8"))
     state = json.dumps({k: v for k, v in ctx.items() if not k.startswith("_")}, ensure_ascii=False)
     base_seed = random.randint(1, 10**9)
@@ -157,6 +191,7 @@ def main() -> int:
     lat = [r["latency_s"] for r in rows if r["json_ok"] and r["latency_s"] is not None]
     summary = {
         "label": label, "provider": a.provider, "model": a.model, "runs": n,
+        "temperature": a.temperature, "few_shot": a.few_shot, "json_mode_fallbacks": len(JSON_MODE_FALLBACKS),
         "json_valid_rate": sum(r["json_ok"] for r in rows) / n,
         "schema_valid_rate": sum(r["schema_ok"] for r in rows) / n,
         "logic_pass_rate": sum(r["logic_ok"] for r in rows) / n,

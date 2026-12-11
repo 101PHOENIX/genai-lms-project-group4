@@ -55,12 +55,12 @@ namespace MysteryGame.Core
         public List<string> AllLocations(IEnumerable<string> aliveIds) =>
             locations.Concat(aliveIds.Select(DormOf)).ToList();
 
-        /// <summary>"computer_lab" -> "Computer Lab", "dorm_alba" -> "Alba's Bed (Dormitory)": the students share one dormitory (data/visuals/generated/dorm.jpg), each at their own bed.</summary>
+        /// <summary>"computer_lab" -> "Computer Lab", "dorm_alba" -> "Alba's Bedroom" (each student's room is themed on their talent: Resources/Backgrounds/dorm_<id>.jpg).</summary>
         public string DisplayLocation(string location)
         {
             if (string.IsNullOrEmpty(location)) return "?";
             var owner = DormOwner(location);
-            if (owner != null) return NameOf(owner) + "'s Bed (Dormitory)";
+            if (owner != null) return NameOf(owner) + "'s Bedroom";
             var info = Location(location);
             if (info != null && !string.IsNullOrEmpty(info.name)) return info.name;
             return CultureInfo.InvariantCulture.TextInfo.ToTitleCase(location.Replace('_', ' '));
@@ -87,11 +87,15 @@ namespace MysteryGame.Core
     public class CharacterInfo
     {
         public string id, name, skill;
+        public string gender;         // "female" | "male": pronouns for the LLM and the body in live images
         public string skill_detail;   // what the skill can uncover (sent to the LLM)
         public string personality;
         public string visual_dna;     // fixed appearance text for live image prompts (brief Option B)
 
         public bool HasSkill => !string.IsNullOrEmpty(skill) && skill != "TBD";
+
+        public bool IsFemale => string.Equals(gender, "female", System.StringComparison.OrdinalIgnoreCase);
+        public bool IsMale => string.Equals(gender, "male", System.StringComparison.OrdinalIgnoreCase);
     }
 
     [Serializable]

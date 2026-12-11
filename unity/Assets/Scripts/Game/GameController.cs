@@ -201,6 +201,7 @@ namespace MysteryGame
         {
             _epoch++;
             Busy = false;
+            CaseFailed = false;
             Run = null;
             SetScreen(GameScreen.Title);
         }
@@ -212,10 +213,21 @@ namespace MysteryGame
             await StartCase();
         }
 
+        /// <summary>The last case generation failed: the incident screen offers Retry (the run and its survivors are kept).</summary>
+        public bool CaseFailed { get; private set; }
+
+        /// <summary>Try the failed case generation again, keeping the run (case number, survivors, story arc).</summary>
+        public async void RetryCase()
+        {
+            if (Busy || !CaseFailed || Run == null) return;
+            await StartCase();
+        }
+
         private async Task StartCase()
         {
             int epoch = ++_epoch;
             _trialAnnounced = false;
+            CaseFailed = false;
             var run = Run;
             Busy = true;
             bool ok = false;
@@ -230,8 +242,11 @@ namespace MysteryGame
                 GameAudio.Play(Sfx.Alarm);
 
                 if (epoch != _epoch) return; // a subscriber left during SetScreen
-                if (run.Arc == null)
+                bool needsArc = run.Arc == null;
+                float caseFrom = needsArc ? 0.30f : 0f;
+                if (needsArc)
                 {
+                    SetLoading("Writing the story of this school year...", 0f, caseFrom, 6f);
                     // Plot agent: the story of the whole run, before case 1 (its thread goes into every case prompt).
                     var early = _arcTask;
                     _arcTask = null;
@@ -241,12 +256,23 @@ namespace MysteryGame
                     if (epoch != _epoch) return;
                     if (CaseGenerator is LlmGameMaster) Debug.Log($"[Plot agent] arc '{run.Arc.title}': {run.Arc.premise}");
                 }
+                SetLoading("Writing the case file...", caseFrom, 0.70f, CaseGenerator is LlmGameMaster ? 10f : 1f);
                 var caseFile = await CaseGenerator.GenerateCase(run.ContextForCurrentCase());
                 if (epoch != _epoch) return; // player left meanwhile
                 if (caseFile == null) throw new InvalidOperationException("Case generator returned no case.");
                 run.StartCase(caseFile, DiceFactory());
                 if (CaseGenerator is LlmGameMaster llm) Debug.Log("[LLM] case " + run.CaseNumber + ":\n" + llm.LastCaseReport);
                 Images.Prefetch(caseFile, run.ContextForCurrentCase(), _rng.Next());
+                // Show the generated crime scene (FLUX.2 klein 4B first) rather than the composite photo, but never
+                // keep the player waiting too long: past crimeSceneWaitSeconds the fallback shows and the real one swaps in later.
+                SetLoading("Drawing the crime scene...", 0.70f, 1f, 7f);
+                float giveUpAt = Time.realtimeSinceStartup + crimeSceneWaitSeconds;
+                while (!Images.IsSettled(ImageKeys.CrimeScene) && Time.realtimeSinceStartup < giveUpAt)
+                {
+                    await Task.Delay(100);
+                    if (epoch != _epoch) return;
+                }
+                SetLoading("Ready", 1f, 1f, 1f);
                 if (run.CaseNumber == 1 && !string.IsNullOrWhiteSpace(run.Arc?.opening)) AddLog(Host, run.Arc.opening);
                 AddLog(Host, caseFile.host_announcement);
                 ok = true;
@@ -263,8 +289,11 @@ namespace MysteryGame
                     if (ok) RaiseChanged();
                     else
                     {
-                        RaiseNotice("The Game Master could not create the case. Try again.", epoch);
-                        if (epoch == _epoch) BackToTitle(); // unless a subscriber already started something else
+                        // Keep the run: losing cases already solved to one network error would end the game.
+                        CaseFailed = true;
+                        SetLoading("The Game Master could not create the case.", 0f, 0f, 1f);
+                        RaiseNotice("The Game Master could not create the case. Press Retry.", epoch);
+                        if (epoch == _epoch) RaiseChanged();
                     }
                 }
             }
@@ -283,7 +312,52 @@ namespace MysteryGame
 
         // ================================================================== investigation
 
+        // ================================================================== loading (incident screen bar)
+
+        /// <summary>What is being prepared now ("Writing the case file..."), for the loading screen.</summary>
+        public string LoadingStage { get; private set; } = "";
+        /// <summary>The bar fills from LoadingFrom towards LoadingTo while the stage runs (expected LoadingSeconds).</summary>
+        public float LoadingFrom { get; private set; }
+        public float LoadingTo { get; private set; }
+        public float LoadingSeconds { get; private set; } = 5f;
+        public float LoadingStartedAt { get; private set; }
+
+        [Tooltip("Longest wait for the generated crime scene before showing the fallback photo (it still swaps in later)")]
+        [SerializeField] private float crimeSceneWaitSeconds = 10f;
+
+        private void SetLoading(string stage, float from, float to, float expectedSeconds)
+        {
+            LoadingStage = stage;
+            LoadingFrom = from;
+            LoadingTo = to;
+            LoadingSeconds = Mathf.Max(0.5f, expectedSeconds);
+            LoadingStartedAt = Time.realtimeSinceStartup;
+        }
+
+        /// <summary>0..1 for the bar: eases towards the end of the current stage, never reaching it until the stage ends.</summary>
+        public float LoadingProgress
+        {
+            get
+            {
+                float t = Time.realtimeSinceStartup - LoadingStartedAt;
+                return LoadingFrom + (LoadingTo - LoadingFrom) * 0.95f * (1f - Mathf.Exp(-t / LoadingSeconds));
+            }
+        }
+
         public bool CanRoll => Session != null && Session.Phase == CasePhase.Investigation && Session.ActionsLeft == 0 && !Busy;
+
+        /// <summary>The Detective still has points this round and may give them up.</summary>
+        public bool CanEndRound => Session != null && Session.Phase == CasePhase.Investigation && Session.ActionsLeft > 0 && !Busy;
+
+        /// <summary>Give up the points left this round. On the last round this ends the investigation.</summary>
+        public void EndRoundEarly()
+        {
+            if (!CanEndRound) return;
+            int left = Session.ActionsLeft;
+            Session.EndRoundEarly();
+            AddLog(ActionResult.Narrator, $"You end round {Session.Round} with {left} action point{(left == 1 ? "" : "s")} unused.");
+            AfterTurn();
+        }
 
         public void MoveTo(string location)
         {
@@ -300,7 +374,7 @@ namespace MysteryGame
             var a = Session.RollForRound();
             LastRoll = a;
             if (playSound) GameAudio.Play(Sfx.Dice);
-            ShuffleNpcs();
+            // NPCs stay where they were placed at the start of the case (BeginInvestigation): no shuffle per round.
             AddLog(ActionResult.Narrator, $"Round {Session.Round}: you rolled a {a.Roll} ({Describe(a)}).");
             bool lost = a.Tier == ActionTier.LostTurn;
             bool trialNext = Session.Phase == CasePhase.Trial; // a lost last round goes straight to the trial
@@ -326,14 +400,16 @@ namespace MysteryGame
 
         public List<string> NpcsHere() => Run == null ? new List<string>() : Run.Suspects.Where(id => NpcLocations.TryGetValue(id, out var l) && l == CurrentLocation).ToList();
 
-        public async Task SubmitAction(string text, string targetNpc, bool useOwnSkill, bool askNpcSkill)
+        /// <summary>Resolves one action. Returns true if it was consumed; false if it was refused or the Game Master
+        /// gave no answer (the UI then gives the typed text back so the player can retry).</summary>
+        public async Task<bool> SubmitAction(string text, string targetNpc, bool useOwnSkill, bool askNpcSkill)
         {
-            if (Busy || Session == null) return;
+            if (Busy || Session == null) return false;
             if (targetNpc != null && NpcLocations.TryGetValue(targetNpc, out var where) && where != CurrentLocation)
-            { RaiseNotice($"{Context.NameOf(targetNpc)} is not here."); return; }
+            { RaiseNotice($"{Context.NameOf(targetNpc)} is not here."); return false; }
 
             string error = Validate(text, targetNpc, useOwnSkill, askNpcSkill);
-            if (error != null) { GameAudio.Play(Sfx.Error); RaiseNotice(error); return; }
+            if (error != null) { GameAudio.Play(Sfx.Error); RaiseNotice(error); return false; }
 
             int epoch = _epoch;
             var run = Run;
@@ -359,9 +435,11 @@ namespace MysteryGame
                     .Select(e => (string.IsNullOrEmpty(SpeakerName(e.Speaker)) ? "Narrator" : SpeakerName(e.Speaker)) + ": " + e.Text).ToList(),
             };
             Busy = true;
+            int before = Log.Count;
             AddLog(run.DetectiveId, text);
+            int ownLine = Log.Count > before ? before : -1; // index of the player's line
             RaiseChanged();
-            if (epoch != _epoch) return; // a subscriber left the run
+            if (epoch != _epoch) return false; // a subscriber left the run
 
             ActionResult res = null;
             try
@@ -373,22 +451,27 @@ namespace MysteryGame
                 Debug.LogException(e); // network / parsing failure: handled below as "no answer"
             }
 
-            if (epoch != _epoch) return; // run abandoned while waiting: discard the answer
+            if (epoch != _epoch) return false; // run abandoned while waiting: discard the answer
 
             if (res == null || string.IsNullOrEmpty(res.reply))
             {
-                // Not consumed: the player can retry the same action.
+                // Not consumed: the player can retry the same action. Take the unanswered line back out of the log
+                // so it is neither shown twice nor sent to the LLM as dialogue on the retry.
+                if (ownLine >= 0 && ownLine < Log.Count && Log[ownLine].Speaker == run.DetectiveId) Log.RemoveAt(ownLine);
                 Busy = false;
                 RaiseNotice("No answer from the Game Master. Try again.", epoch);
                 if (epoch == _epoch) AfterTurn();
-                return;
+                return false;
             }
 
             // 1) commit all game state first...
             var revealed = (res.revealed_clues ?? new List<string>())
                 .Where(id => session.Case.Find(id) != null && !session.FoundClues.Contains(id)).Distinct().ToList();
-            session.CompleteAction(targetNpc, res.trust_change, revealed);
+            // "Who is the killer?" never reaches the LLM and is always deflected (IsCheatQuestion): it costs nothing.
+            bool free = revealed.Count == 0 && !useOwnSkill && !askNpcSkill && MockGameMaster.IsCheatQuestion(text);
+            session.CompleteAction(targetNpc, res.trust_change, revealed, DiceRules.Cost(targetNpc != null, useOwnSkill, askNpcSkill), free);
             AddLog(string.IsNullOrEmpty(res.speaker) ? ActionResult.Narrator : res.speaker, res.reply, res.expression);
+            if (free) AddLog(ActionResult.Narrator, "(No action points spent: nobody will just tell you who did it.)");
             if (targetNpc != null && res.trust_change != 0)
                 AddLog(ActionResult.Narrator, $"{Context.NameOf(targetNpc)}'s trust {(res.trust_change > 0 ? "rises" : "drops")} ({session.Trust.Get(targetNpc):+0;-0;0}).");
             FoundOrder.AddRange(revealed);
@@ -398,15 +481,16 @@ namespace MysteryGame
             if (!Animalese.Active) GameAudio.Play(Sfx.Blip); // the voiced line replaces the blip
             foreach (var id in revealed)
             {
-                if (epoch != _epoch) return; // a subscriber left the run (e.g. BackToTitle)
+                if (epoch != _epoch) return true; // a subscriber left the run (e.g. BackToTitle)
                 GameAudio.Play(Sfx.Clue);
                 Raise(ClueFound, session.Case.Find(id), epoch);
             }
-            if (epoch != _epoch) return;
+            if (epoch != _epoch) return true;
             bool keyClue = revealed.Any(id => session.Case.key_clues.Any(k => k.id == id));
             if (session.Phase == CasePhase.Investigation && (keyClue || res.trust_change < 0))
                 UpdateMusic(keyClue ? "found a key clue" : $"{Context.NameOf(targetNpc)} turned hostile");
             AfterTurn();
+            return true;
         }
 
         private void AfterTurn()
@@ -462,7 +546,12 @@ namespace MysteryGame
             }
         }
 
-        private void ShuffleNpcs() => NpcLocations = Whereabouts.Place(Run.Suspects, Run.Locations, _rng, Context.dormitory_prefix);
+        private void ShuffleNpcs()
+        {
+            // Skill owners wait in the room of the key clue their skill opens, so every locked clue can be reached.
+            var pins = Whereabouts.SkillOwnersAtClues(Session?.Case, Context, Run.Suspects, Session?.FoundClues);
+            NpcLocations = Whereabouts.Place(Run.Suspects, Run.Locations, _rng, Context.dormitory_prefix, pins);
+        }
 
         // ================================================================== trial
 
@@ -657,9 +746,9 @@ namespace MysteryGame
             switch (a.Tier)
             {
                 case ActionTier.LostTurn: return "Lost Turn";
-                case ActionTier.Basic: return $"Basic: 1 action, {a.WordLimit} words, no skills";
-                case ActionTier.Targeted: return $"Targeted: 1 action, {a.WordLimit} words, may ask an NPC's skill";
-                default: return $"Master: 2 actions, {a.WordLimit} words, any skill";
+                case ActionTier.Basic: return $"Basic: {a.Actions} action points, {a.WordLimit} words, no skills";
+                case ActionTier.Targeted: return $"Targeted: {a.Actions} action points, {a.WordLimit} words, may ask an NPC's skill";
+                default: return $"Master: {a.Actions} action points, {a.WordLimit} words, any skill";
             }
         }
 

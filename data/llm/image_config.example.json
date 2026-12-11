@@ -1,0 +1,69 @@
+{
+  "_comment": "Live image providers, tried in order for every image. Fields starting with _ are notes (ignored). See data/llm/README.md, section 'Live images'.",
+  "providers": [
+    {
+      "name": "Cloudflare Workers AI - FLUX.2 klein 4B",
+      "_comment": "Team choice P-006 (PROMPT_LOG): free tier 10,000 neurons/day, ~26 neurons and ~5 s per image. Needs env CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (Workers AI permission). Skipped when they are missing. A content-filter refusal is retried once with another seed.",
+      "type": "cloudflare",
+      "enabled": true,
+      "base_url": "",
+      "model": "flux-2-klein-4b",
+      "prompt_prefix": "",
+      "prompt_suffix": "",
+      "negative_prompt": "",
+      "steps": 0,
+      "cfg_scale": -1.0,
+      "sampler": "",
+      "max_side": 1024,
+      "timeout_seconds": 60
+    },
+    {
+      "name": "Local SD-Turbo (stable-diffusion.cpp)",
+      "_comment": "CPU friendly: stabilityai/sd-turbo, 1-4 steps at 512 px. Start: sd-server -m sd_turbo.safetensors --listen-port 7860. Skipped automatically if it is not running.",
+      "type": "sdapi",
+      "enabled": true,
+      "base_url": "http://127.0.0.1:7860",
+      "model": "stabilityai/sd-turbo",
+      "prompt_prefix": "",
+      "prompt_suffix": "",
+      "negative_prompt": "",
+      "steps": 4,
+      "cfg_scale": 1.0,
+      "sampler": "",
+      "max_side": 512,
+      "timeout_seconds": 240
+    },
+    {
+      "name": "Kaggle T4 - Animagine XL 4.0",
+      "_comment": "Free GPU: run tools/images/kaggle_image_server.py in a Kaggle notebook and paste the trycloudflare URL it prints here. Empty base_url = skipped.",
+      "type": "sdapi",
+      "enabled": true,
+      "base_url": "",
+      "model": "cagliostrolab/animagine-xl-4.0",
+      "api_key_env": "IMAGE_SERVER_TOKEN",
+      "prompt_prefix": "anime screencap, visual novel CG",
+      "prompt_suffix": "masterpiece, high score, great score, absurdres",
+      "negative_prompt": "lowres, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, worst quality, low quality, low score, bad score, average score, signature, watermark, username, blurry",
+      "steps": 28,
+      "cfg_scale": 5.0,
+      "sampler": "Euler a",
+      "max_side": 1024,
+      "timeout_seconds": 180
+    },
+    {
+      "name": "Pollinations",
+      "_comment": "Last resort. Keyless = 1 image every ~46 s and the default model; 'klein' = FLUX.2 klein 4B (black-forest-labs/flux.2-klein-4b); it needs a key in POLLINATIONS_API_KEY (https://enter.pollinations.ai/keys). Keyless = default model 'sana'.",
+      "type": "pollinations",
+      "enabled": true,
+      "model": "klein",
+      "timeout_seconds": 40
+    }
+  ],
+  "_other_models": {
+    "kaggle_fast": "stabilityai/sdxl-turbo  (steps 4, cfg_scale 0, prompt_prefix/suffix empty)",
+    "kaggle_general": "stabilityai/stable-diffusion-xl-base-1.0  (steps 30, cfg_scale 7)",
+    "kaggle_anime_light": "any SD 1.5 anime checkpoint in diffusers format (max_side 768)",
+    "local_cpu_alt": "stabilityai/sdxl-turbo safetensors in sd-server (slower than sd-turbo on CPU)",
+    "cloudflare_best_detail": "flux-2-klein-9b (best detail, ~1,364 neurons/image = ~7 images/day free)"
+  }
+}

@@ -26,8 +26,41 @@ namespace MysteryGame.UI
             public const int Small = 18, Body = 22, Title = 34, Huge = 64;
         }
 
-        private static Font _font;
-        public static Font Font => _font != null ? _font : (_font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+        private static Font _font, _display;
+
+        /// <summary>Body text: Chakra Petch (OFL, Resources/Fonts; its Bold/Italic files are picked up for rich text).</summary>
+        public static Font Font
+        {
+            get
+            {
+                if (_font == null) _font = Resources.Load<Font>("Fonts/ChakraPetch-Regular");
+                if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                return _font;
+            }
+        }
+
+        /// <summary>Headlines and big buttons: Bebas Neue (OFL, Resources/Fonts).</summary>
+        public static Font Display
+        {
+            get
+            {
+                if (_display == null) _display = Resources.Load<Font>("Fonts/BebasNeue-Regular");
+                return _display != null ? _display : Font;
+            }
+        }
+
+        /// <summary>Labels at this size or larger use the display face.</summary>
+        public const int DisplayFrom = 30;
+
+        /// <summary>Switch a label to the display face (taller, condensed, all caps): bigger size, no faux bold.</summary>
+        public static Text UseDisplay(Text t, float grow = 1.25f)
+        {
+            if (t.font == Display) return t;
+            t.font = Display;
+            t.fontSize = Mathf.RoundToInt(t.fontSize * grow);
+            t.fontStyle = FontStyle.Normal;
+            return t;
+        }
 
         // ------------------------------------------------------------------ roots
 
@@ -141,6 +174,7 @@ namespace MysteryGame.UI
             t.text = text;
             t.fontSize = size;
             t.fontStyle = style;
+            if (size >= DisplayFrom) UseDisplay(t, 1.15f);
             t.alignment = align;
             t.color = color ?? Theme.Text;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -151,7 +185,10 @@ namespace MysteryGame.UI
 
         public static Button Button(Transform parent, string label, Action onClick, int size = Theme.Body, Color? color = null)
         {
-            var img = Panel(parent, color ?? Theme.Button, "Button: " + label);
+            var fill = color ?? Theme.Button;
+            var frame = Color.Lerp(fill, Color.white, 0.45f);
+            frame.a = 0.9f;
+            var img = Card(parent, fill, "Button: " + label, frame, cut: 18);
             var b = img.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
             var colors = b.colors;
@@ -161,6 +198,12 @@ namespace MysteryGame.UI
             b.colors = colors;
             var t = Label(img.transform, label, size, TextAnchor.MiddleCenter);
             Stretch(t.rectTransform, 6);
+            // Text buttons speak in the display face; empty ones are cards whose label the caller fills with body text.
+            if (!string.IsNullOrEmpty(label) && size >= Theme.Body) UseDisplay(t, 1.3f);
+            var sh = t.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0, 0, 0, 0.55f);
+            sh.effectDistance = new Vector2(2, -2);
+            img.gameObject.AddComponent<ButtonFx>();
             if (onClick != null) b.onClick.AddListener(() => onClick());
             return b;
         }
@@ -169,7 +212,7 @@ namespace MysteryGame.UI
 
         public static InputField Input(Transform parent, string placeholder, int size = Theme.Body)
         {
-            var img = Panel(parent, Theme.PanelLight, "Input");
+            var img = Card(parent, Theme.PanelLight, "Input", new Color(Theme.Accent2.r, Theme.Accent2.g, Theme.Accent2.b, 0.7f), cut: 12);
             img.gameObject.SetActive(false); // configure before OnEnable runs
             var input = img.gameObject.AddComponent<InputField>();
             var text = Label(img.transform, "", size);
@@ -190,12 +233,13 @@ namespace MysteryGame.UI
         {
             var root = Rect("Toggle: " + label, parent);
             var toggle = root.gameObject.AddComponent<Toggle>();
-            var box = Panel(root, Theme.PanelLight, "Box");
+            var box = Card(root, Theme.PanelLight, "Box", Theme.Accent2, cut: 6);
             Place(box.rectTransform, 0, 0.5f, 0, 0.5f);
             box.rectTransform.sizeDelta = new Vector2(26, 26);
             box.rectTransform.anchoredPosition = new Vector2(13, 0);
             var check = Panel(box.transform, Theme.Accent, "Check");
-            Stretch(check.rectTransform, 5);
+            Shape(check, 4);
+            Stretch(check.rectTransform, 6);
             var t = Label(root, label, Theme.Small);
             Place(t.rectTransform, 0, 0, 1, 1, 34);
             toggle.targetGraphic = box;
@@ -209,7 +253,8 @@ namespace MysteryGame.UI
         /// <summary>Vertical scroll list. Add children to the returned content.</summary>
         public static RectTransform ScrollList(Transform parent, out ScrollRect scroll, float spacing = 6, int padding = 8)
         {
-            var bg = Panel(parent, new Color(0, 0, 0, 0.25f), "Scroll");
+            var bg = Panel(parent, new Color(0, 0, 0, 0.28f), "Scroll");
+            Shape(bg, 12);
             scroll = bg.gameObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
@@ -233,6 +278,49 @@ namespace MysteryGame.UI
             return content;
         }
 
+        // ------------------------------------------------------------------ styled shapes
+
+        /// <summary>Give an image the cut-corner (chamfer) shape; <paramref name="cut"/> is the corner size in pixels.</summary>
+        public static Image Shape(Image img, float cut = 18)
+        {
+            img.sprite = Shapes.Chamfer;
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = Shapes.ChamferCut / Mathf.Max(cut, 1f);
+            return img;
+        }
+
+        /// <summary>
+        /// A panel with cut corners and a thin neon frame (thicker on the cut edges). The frame is a child that the
+        /// layout ignores and that never takes clicks.
+        /// </summary>
+        public static Image Card(Transform parent, Color color, string name = "Card", Color? frame = null, float cut = 22)
+        {
+            var img = Shape(Panel(parent, color, name), cut);
+            var f = Rect("Frame", img.transform);
+            Stretch(f);
+            var fi = f.gameObject.AddComponent<Image>();
+            fi.sprite = Shapes.ChamferFrame;
+            fi.type = Image.Type.Sliced;
+            fi.pixelsPerUnitMultiplier = img.pixelsPerUnitMultiplier;
+            fi.color = frame ?? new Color(Theme.Accent2.r, Theme.Accent2.g, Theme.Accent2.b, 0.55f);
+            fi.raycastTarget = false;
+            f.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            return img;
+        }
+
+        /// <summary>A glowing neon line along one edge of a bar (top = true: along its top edge).</summary>
+        public static void Edge(Transform bar, Color color, bool top)
+        {
+            var glow = Panel(bar, new Color(color.r, color.g, color.b, 0.22f), "EdgeGlow");
+            glow.raycastTarget = false;
+            Place(glow.rectTransform, 0, top ? 1 : 0, 1, top ? 1 : 0, 0, top ? -8 : 0, 0, top ? 0 : -8);
+            var line = Panel(bar, color, "Edge");
+            line.raycastTarget = false;
+            Place(line.rectTransform, 0, top ? 1 : 0, 1, top ? 1 : 0, 0, top ? -3 : 0, 0, top ? 0 : -3);
+            glow.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            line.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        }
+
         public static RawImage Picture(Transform parent, Texture tex, string name = "Picture")
         {
             var rt = Rect(name, parent);
@@ -246,8 +334,9 @@ namespace MysteryGame.UI
         {
             var dim = Panel(canvas, new Color(0, 0, 0, 0.75f), "Modal");
             Stretch(dim.rectTransform);
-            var box = Panel(dim.transform, Theme.Panel, "Box");
+            var box = Card(dim.transform, Theme.Panel, "Box", Theme.Accent, cut: 34);
             box.rectTransform.sizeDelta = size;
+            box.gameObject.AddComponent<PopIn>();
             return box.rectTransform;
         }
     }

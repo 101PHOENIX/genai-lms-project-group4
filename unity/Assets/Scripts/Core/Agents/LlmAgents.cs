@@ -92,7 +92,7 @@ namespace MysteryGame.Core.Agents
                 locations = ctx.locations,
                 characters = ctx.characters.Select(c => new Prompts.CharacterBrief
                 {
-                    id = c.id, name = c.name, skill = c.skill, skill_detail = c.skill_detail, personality = c.personality,
+                    id = c.id, name = c.name, gender = c.gender, skill = c.skill, skill_detail = c.skill_detail, personality = c.personality,
                 }).ToList(),
                 detective = ctx.detective,
                 total_cases = GameRun.TotalCases,

@@ -1,59 +1,41 @@
-# Secrets — never commit API keys
-.env
-.env.*
-*.key
-secrets.json
+# Local LLM API keys (see data/llm/README.md)
+data/llm/llm_config.json
+unity/Assets/StreamingAssets/llm_config.json
 
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.ipynb_checkpoints/
+# Live image config (may hold a tunnel URL / key)
+data/llm/image_config.json
+unity/Assets/StreamingAssets/image_config.json
 
-# Node
-node_modules/
-dist/
-build/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# .NET test build output
-bin/
-obj/
-TestResults/
-
-# Unity (when the project is added under unity/)
+# Unity: generated folders (rebuilt automatically when the project is opened)
 unity/[Ll]ibrary/
 unity/[Tt]emp/
-unity/[Ll]ogs/
-unity/[Uu]ser[Ss]ettings/
-*.csproj.user
-
 unity/[Oo]bj/
+unity/[Ll]ogs/
 unity/[Bb]uild/
 unity/[Bb]uilds/
+unity/[Uu]serSettings/
 unity/*.csproj
 unity/*.sln
-unity/*.slnx
-unity/.vscode/
 .vs/
 
-# Unity LLM / image secrets (keep *.example.json)
-unity/Assets/StreamingAssets/llm_config.json
-unity/Assets/StreamingAssets/llm_config.json.meta
-unity/Assets/StreamingAssets/image_config.json
-unity/Assets/StreamingAssets/image_config.json.meta
+# .NET / Python build output
+**/bin/
+**/obj/
+**/__pycache__/
 
-# LaTeX intermediates (keep .tex and .pdf)
-*.aux
-*.log
-*.out
-*.toc
-*.synctex.gz
-!baselines/*.log
+# Local backups
+_backup_*/
 
-# Course material (on Moodle, not ours to redistribute)
-GenAI - Videogame.pdf
+# Large source archives and drop folders (the imported assets live in unity/Assets)
+characters*.zip
+_incoming/
+
+# LaTeX build files (keep the .tex and the .pdf)
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+
+# Editor settings and the scene Unity's test runner leaves behind
+unity/.vscode/
+unity/Assets/InitTestScene*

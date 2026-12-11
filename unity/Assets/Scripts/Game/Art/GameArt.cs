@@ -20,7 +20,10 @@ namespace MysteryGame.Art
         private static readonly Dictionary<string, Texture2D> Cache = new Dictionary<string, Texture2D>();
 
         public static Texture Character(string id, string expression = "neutral") =>
-            First($"Characters/{id}_{expression}", $"Characters/{id}_neutral", $"Characters/{id}");
+            First($"Characters/{id}_{expression}", $"Characters/{id}_{SpriteFallback(expression)}", $"Characters/{id}_neutral", $"Characters/{id}");
+
+        /// <summary>Expressions without their own sprite borrow the closest one ("surprised" has no art: nervous).</summary>
+        public static string SpriteFallback(string expression) => expression == "surprised" ? "nervous" : "neutral";
 
         public static Texture Background(string location, bool isDorm) =>
             isDorm ? First($"Backgrounds/{location}", "Backgrounds/dorm") : First($"Backgrounds/{location}");
@@ -86,6 +89,9 @@ namespace MysteryGame.Art
 
         /// <summary>Calls back immediately with whatever exists now, and again if a better image lands later.</summary>
         void Request(string key, Action<Texture, bool> onReady); // (texture, isLive)
+
+        /// <summary>True once the image for this key is final (generated, or every provider gave up).</summary>
+        bool IsSettled(string key);
     }
 
     public static class ImageKeys
@@ -101,6 +107,7 @@ namespace MysteryGame.Art
 
         public void Prefetch(CaseFile c, GameContext ctx, int seed) { _case = c; _ctx = ctx; }
         public void Request(string key, Action<Texture, bool> onReady) => onReady(GameArt.Fallback(key, _case, _ctx), false);
+        public bool IsSettled(string key) => true;
     }
 
     /// <summary>Adapter over the existing LiveImageQueue (rate-limited Pollinations + fallback).</summary>
@@ -137,6 +144,8 @@ namespace MysteryGame.Art
             if (!_waiting.TryGetValue(key, out var list)) _waiting[key] = list = new List<Action<Texture, bool>>();
             list.Add(onReady);
         }
+
+        public bool IsSettled(string key) => _queue.IsSettled(key);
 
         private Texture Fallback(string key)
         {

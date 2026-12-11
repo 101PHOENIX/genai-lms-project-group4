@@ -1,0 +1,19 @@
+Game audio - music loops/stingers and SFX
+Drop Music/ and SFX/ into Assets/Audio/. Ids = file names (MusicCues / SfxPlayer.Ids).
+Import: music Streaming + Vorbis; SFX Decompress On Load. See docs/AUDIO.md section 4.
+
+game_over.mp3            acestep       MIT (ACE-Step 1.5)
+exploration.wav          acestep       MIT (ACE-Step 1.5)
+crime_discovery.wav      acestep       MIT (ACE-Step 1.5)
+investigation.wav        acestep       MIT (ACE-Step 1.5)
+investigation_late.wav   acestep       MIT (ACE-Step 1.5)
+trial.wav                acestep       MIT (ACE-Step 1.5)
+victory.mp3              acestep       MIT (ACE-Step 1.5)
+footsteps.wav            stable-audio  Stability AI Community License (Stable Audio 3 Small-SFX)
+door_open.wav            stable-audio  Stability AI Community License (Stable Audio 3 Small-SFX)
+clue_found.wav           stable-audio  Stability AI Community License (Stable Audio 3 Small-SFX)
+verdict_correct.wav      stable-audio  Stability AI Community License (Stable Audio 3 Small-SFX)
+dice_roll.wav            stable-audio  Stability AI Community License (Stable Audio 3 Small-SFX)
+body_alarm.wav           stable-audio  Stability AI Community License (Stable Audio 3 Small-SFX)
+verdict_wrong.wav        stable-audio  Stability AI Community License (Stable Audio 3 Small-SFX)
+dialogue_blip.wav        stable-audio  Stability AI Community License (Stable Audio 3 Small-SFX)

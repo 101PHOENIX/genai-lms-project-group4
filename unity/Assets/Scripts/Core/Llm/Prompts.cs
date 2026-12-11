@@ -18,7 +18,7 @@ namespace MysteryGame.Core.Llm
             dormitory_prefix = ctx.dormitory_prefix,
             characters = ctx.characters.Select(c => new CharacterBrief
             {
-                id = c.id, name = c.name, skill = c.skill, skill_detail = c.skill_detail, personality = c.personality,
+                id = c.id, name = c.name, gender = c.gender, skill = c.skill, skill_detail = c.skill_detail, personality = c.personality,
             }).ToList(),
             detective = ctx.detective,
             alive = ctx.alive,
@@ -51,7 +51,7 @@ namespace MysteryGame.Core.Llm
                     signs_of_struggle = a.signs_of_struggle,
                     autopsy_notes = a.notes,
                 },
-                detective = new Person { id = req.DetectiveId, name = ctx.NameOf(req.DetectiveId), skill = req.DetectiveSkill, skill_detail = ctx.Character(req.DetectiveId)?.skill_detail },
+                detective = new Person { id = req.DetectiveId, name = ctx.NameOf(req.DetectiveId), gender = ctx.Character(req.DetectiveId)?.gender, skill = req.DetectiveSkill, skill_detail = ctx.Character(req.DetectiveId)?.skill_detail },
                 uses_own_skill = req.UsesOwnSkill,
                 action = req.TargetNpc == null ? "inspect" : "talk",
                 location = new Place { id = req.Location, name = ctx.DisplayLocation(req.Location), description = ctx.DescribeLocation(req.Location) },
@@ -71,6 +71,7 @@ namespace MysteryGame.Core.Llm
                 {
                     id = req.TargetNpc,
                     name = ctx.NameOf(req.TargetNpc),
+                    gender = ch?.gender,
                     skill = ch?.skill,
                     skill_detail = ch?.skill_detail,
                     personality = ch?.personality,
@@ -122,16 +123,16 @@ namespace MysteryGame.Core.Llm
             public string player_text;
         }
 
-        [Serializable] public class CharacterBrief { public string id, name, skill, skill_detail, personality; }
+        [Serializable] public class CharacterBrief { public string id, name, gender, skill, skill_detail, personality; }
         [Serializable] public class PublicFacts { public string victim, crime_scene, time_of_death_window, cause_of_death, body, signs_of_struggle, autopsy_notes; }
-        [Serializable] public class Person { public string id, name, skill, skill_detail; }
+        [Serializable] public class Person { public string id, name, gender, skill, skill_detail; }
         [Serializable] public class Place { public string id, name, description; }
         [Serializable] public class ClueBrief { public string id, kind, title, description, requires_skill; }
 
         [Serializable]
         public class Npc
         {
-            public string id, name, skill, skill_detail, personality;
+            public string id, name, gender, skill, skill_detail, personality;
             public int trust;
             public string role, alibi;
             public bool is_lying;
@@ -144,16 +145,58 @@ namespace MysteryGame.Core.Llm
     {
         public static string CrimeScene(CaseFile c, GameContext ctx)
         {
-            var parts = new List<string>();
+            // ONE body only: the case text and the victim's look describe the same person, so say so explicitly
+            // (two separate descriptions made the model draw two bodies).
+            var parts = new List<string> { "exactly ONE unconscious student, a single body, nobody else in the scene" };
             if (!string.IsNullOrWhiteSpace(c.crime_scene_prompt)) parts.Add(c.crime_scene_prompt.Trim().TrimEnd('.'));
-            string dna = ctx?.Character(c.victim)?.visual_dna;
-            if (!string.IsNullOrWhiteSpace(dna)) parts.Add("the unconscious student is an " + dna.Trim().TrimEnd('.'));
+            var victim = ctx?.Character(c.victim);
+            string dna = victim?.visual_dna;
+            if (!string.IsNullOrWhiteSpace(dna)) parts.Add("that same single student is " + WithGender(dna, victim));
+            else if (victim != null && (victim.IsMale || victim.IsFemale)) parts.Add("that same single student is " + Body(victim));
             string room = ctx?.DescribeLocation(c.crime_location);
             if (!string.IsNullOrWhiteSpace(room)) parts.Add("setting: " + room.Trim().TrimEnd('.'));
+            parts.Add("solo, only one person in the whole picture, no second body, no duplicate figure");
+            parts.Add(Anatomy);
             return CaseValidator.ScrubImagePrompt(string.Join(", ", parts));
         }
 
-        public static string Clue(KeyClue k) => CaseValidator.ScrubImagePrompt(string.IsNullOrWhiteSpace(k.image_prompt) ? k.name : k.image_prompt);
-        public static string Clue(string description) => CaseValidator.ScrubImagePrompt(description ?? "");
+        /// <summary>
+        /// Every generated person: the whole body, anatomically correct. Image models otherwise draw a third leg or
+        /// arms and legs fused together, especially on bodies lying on the floor.
+        /// </summary>
+        public const string Anatomy =
+            "full body visible from head to feet, correct human anatomy, exactly two arms, two hands and two legs, " +
+            "limbs clearly separated in a natural pose, no extra limbs, no missing limbs, no fused or merged limbs";
+
+        /// <summary>"anime student with ..." -> "an anime high-school boy (young man, masculine build) with ...".</summary>
+        public static string WithGender(string dna, CharacterInfo who)
+        {
+            dna = dna.Trim().TrimEnd('.');
+            if (who == null || !(who.IsMale || who.IsFemale)) return "an " + dna;
+            string noun = who.IsMale ? "anime high-school boy" : "anime high-school girl";
+            int i = dna.IndexOf("anime student", StringComparison.OrdinalIgnoreCase);
+            string text = i >= 0 ? dna.Substring(0, i) + noun + dna.Substring(i + "anime student".Length) : noun + ", " + dna;
+            string article = "aeiou".IndexOf(char.ToLowerInvariant(text[0])) >= 0 ? "an " : "a ";
+            return article + text + ", " + Body(who);
+        }
+
+        private static string Body(CharacterInfo who) => who.IsMale
+            ? "male, young man with a masculine face and build, flat chest"
+            : "female, young woman with a feminine face and build";
+
+        /// <summary>Key clue picture. If the clue shows an initial, the picture draws exactly that letter (VERY IMPORTANT).</summary>
+        public static string Clue(KeyClue k)
+        {
+            string p = CaseValidator.ScrubImagePrompt(string.IsNullOrWhiteSpace(k.image_prompt) ? k.name : k.image_prompt);
+            var letter = CaseValidator.InitialIn(k.description) ?? CaseValidator.InitialIn(k.name);
+            return letter.HasValue ? CaseValidator.PinInitial(p, letter.Value) : p;
+        }
+
+        public static string Clue(string description)
+        {
+            string p = CaseValidator.ScrubImagePrompt(description ?? "");
+            var letter = CaseValidator.InitialIn(description);
+            return letter.HasValue ? CaseValidator.PinInitial(p, letter.Value) : p;
+        }
     }
 }

@@ -54,10 +54,11 @@ namespace MysteryGame.UI
         {
             var bar = UIKit.Panel(Root, T.Panel, "TopBar");
             UIKit.Place(bar.rectTransform, 0, 1, 1, 1, 0, -TopH, 0, 0);
+            UIKit.Edge(bar.transform, T.Accent, top: false);
             _status = UIKit.Label(bar.transform, "", T.Body);
             UIKit.Place(_status.rectTransform, 0, 0, 1, 1, 20, 0, 900, 0);
 
-            _roll = UIKit.Button(bar.transform, "Roll the die", RollDice, T.Body, T.Accent);
+            _roll = UIKit.Button(bar.transform, "Roll the dice", RollDice, T.Body, T.Accent);
             UIKit.Place(_roll.GetComponent<RectTransform>(), 1, 0, 1, 1, -290, 10, 20, 10);
             _cluesBtn = UIKit.Button(bar.transform, "CLUES", () => { _cluesMenu.Toggle(); _cluesSeen = G.FoundOrder.Count; RefreshTopBar(G.Session); }, T.Body);
             UIKit.Place(_cluesBtn.GetComponent<RectTransform>(), 1, 0, 1, 1, -520, 10, 300, 10);
@@ -94,17 +95,17 @@ namespace MysteryGame.UI
             row.childForceExpandHeight = true;
             row.childControlWidth = true;
 
-            var frame = UIKit.Panel(stage, new Color(0.05f, 0.07f, 0.12f, 0.85f), "Minimap");
+            var frame = UIKit.Card(stage, new Color(0.05f, 0.07f, 0.12f, 0.85f), "Minimap", T.Accent2, cut: 16);
             UIKit.Place(frame.rectTransform, 1, 1, 1, 1, -446, -262, 16, 16);
-            frame.gameObject.AddComponent<Outline>().effectColor = T.Accent2;
             _minimap = UIKit.Rect("Plan", frame.transform);
-            UIKit.Stretch(_minimap, 4);
+            UIKit.Stretch(_minimap, 8);
         }
 
         private void BuildBottom()
         {
             var bottom = UIKit.Panel(Root, T.Panel, "Menu");
             UIKit.Place(bottom.rectTransform, 0, 0, 1, 0, 0, 0, 0, -BottomH);
+            UIKit.Edge(bottom.transform, T.Accent2, top: true);
 
             _log = UIKit.ScrollList(bottom.transform, out _logScroll, 6, 10);
             UIKit.Place((RectTransform)_log.parent.parent, 0, 0, 0.56f, 1, 10, 10, 5, 10);
@@ -129,8 +130,8 @@ namespace MysteryGame.UI
             var toggles = UIKit.Rect("Toggles", _actionPanel);
             UIKit.Place(toggles, 0, 0, 1, 0, 0, 6, 0, -84);
             UIKit.VStack(toggles, 6);
-            _ownSkill = UIKit.Toggle(toggles, "Use my Special Skill (needs 6)", _ => UpdateCounter());
-            _askSkill = UIKit.Toggle(toggles, "Ask their Special Skill (needs 4+, trust > 0)", _ => UpdateCounter());
+            _ownSkill = UIKit.Toggle(toggles, "Use my Special Skill (needs 6, 3 AP)", _ => UpdateCounter());
+            _askSkill = UIKit.Toggle(toggles, "Ask their Special Skill (needs 4+, trust > 0, 3 AP)", _ => UpdateCounter());
 
             _toTrial = UIKit.Button(bottom.transform, "The bell rang.  GO TO THE CLASS TRIAL  ▶", () => G.EnterTrial(), T.Title, T.Danger);
             UIKit.Place(_toTrial.GetComponent<RectTransform>(), 0.56f, 0, 1, 1, 5, 10, 10, 10);
@@ -166,12 +167,14 @@ namespace MysteryGame.UI
         private void RefreshTopBar(CaseSession s)
         {
             if (s == null) return;
-            string roll = G.LastRoll.HasValue && s.Current.HasValue ? GameController.Describe(s.Current.Value) : "Roll the die to start the round";
+            string roll = G.LastRoll.HasValue && s.Current.HasValue ? GameController.Describe(s.Current.Value) : "Roll the dice to start the round";
             _status.text = $"<b>CASE {G.Run.CaseNumber}/{GameRun.TotalCases}</b>   Round {Mathf.Max(1, s.Round)}/{CaseSession.RoundsPerCase}" +
-                           $"   Actions: <b>{s.ActionsLeft}</b>   <color=#9AA0B8>|</color>   <size=18>{roll}</size>";
+                           $"   Action points: <b>{s.ActionsLeft}</b>   <color=#9AA0B8>|</color>   <size=18>{roll}</size>";
             bool canRoll = G.CanRoll && !DiceRoller.Rolling;
-            _roll.interactable = canRoll;
-            UIKit.SetButtonText(_roll, G.TrialPending ? "Trial time" : canRoll ? (s.Round == 0 ? "⚄  Roll the die" : "⚄  Next round") :
+            bool canEnd = G.CanEndRound && !DiceRoller.Rolling;
+            _roll.interactable = canRoll || canEnd;
+            UIKit.SetButtonText(_roll, G.TrialPending ? "Trial time" : canRoll ? (s.Round == 0 ? "⚄  Roll the dice" : "⚄  Next round") :
+                                       canEnd ? (EndArmed ? "Click again to end round" : "End round  ⏭") :
                                        G.LastRoll.HasValue ? $"Rolled {G.LastRoll.Value.Roll}" : "...");
 
             int found = G.FoundOrder.Count, fresh = found - _cluesSeen;
@@ -234,7 +237,8 @@ namespace MysteryGame.UI
             _shownMood[npc] = mood;
 
             // name tag: name, trust, mood
-            var tag = UIKit.Panel(slot, selected ? T.Accent : new Color(0.07f, 0.09f, 0.15f, 0.9f), "Tag");
+            var tag = UIKit.Card(slot, selected ? T.Accent : new Color(0.07f, 0.09f, 0.15f, 0.9f), "Tag",
+                                 selected ? Color.white : new Color(T.Accent2.r, T.Accent2.g, T.Accent2.b, 0.6f), cut: 10);
             UIKit.Place(tag.rectTransform, 0.04f, 0, 0.96f, 0, 0, 0, 0, -42);
             string moodChip = MoodChip(mood);
             var label = UIKit.Label(tag.transform, $"<b>{G.Context.NameOf(npc)}</b>  {TrustText(s.Trust.Get(npc))}{moodChip}", T.Small, TextAnchor.MiddleCenter);
@@ -328,6 +332,18 @@ namespace MysteryGame.UI
             UIKit.Label(c, $"<b>Death:</b> {autopsy.time_of_death_window}\n{autopsy.cause_of_death}", T.Small);
             Item(c, "Read the full autopsy report", () => AutopsyView.Modal(G, Canvas, s.Case), false, small: true);
 
+            Header(c, "CRIME SCENE");
+            var sceneBtn = UIKit.Button(c, "", () => CrimeScenePhoto.Modal(G, Canvas, s.Case), T.Small, T.PanelLight);
+            UIKit.Size(sceneBtn, 260);
+            var scenePic = UIKit.Picture(sceneBtn.transform, null, "Crime scene");
+            TextureFit.Add(scenePic, cover: true);
+            UIKit.Place(scenePic.rectTransform, 0, 0, 1, 1, 4, 30, 4, 4);
+            CrimeScenePhoto.ShowBest(scenePic, G, s.Case);
+            var sceneLabel = sceneBtn.GetComponentInChildren<Text>();
+            sceneLabel.text = $"{G.Context.NameOf(s.Case.victim)} in the {G.Context.DisplayLocation(s.Case.crime_location)}  (click to enlarge)";
+            UIKit.Place(sceneLabel.rectTransform, 0, 0, 1, 0, 6, 2, 6, -28);
+            sceneLabel.transform.SetAsLastSibling();
+
             var found = G.FoundOrder.Select(id => s.Case.Find(id)).Where(x => x != null).ToList();
             var evidence = found.Where(x => x.ShowsAsEvidence).ToList();
             Header(c, $"EVIDENCE ({evidence.Count})");
@@ -368,9 +384,26 @@ namespace MysteryGame.UI
 
         // ------------------------------------------------------------------ input
 
+        // Ending a round early wastes points: it needs a second, deliberate click (a double click on "Roll" must not do it).
+        private const float EndConfirmMin = 0.4f, EndConfirmWindow = 4f, AfterRollGuard = 0.8f;
+        private float _endArmedAt = -100f, _rolledAt = -100f;
+        private bool EndArmed => Time.unscaledTime - _endArmedAt < EndConfirmWindow;
+
         private void RollDice()
         {
-            if (!G.CanRoll || DiceRoller.Rolling) return;
+            if (DiceRoller.Rolling) return;
+            if (G.CanEndRound) // same button: give up the points left
+            {
+                float now = Time.unscaledTime;
+                if (now - _rolledAt < AfterRollGuard) return;
+                if (!EndArmed) { _endArmedAt = now; Refresh(); return; }
+                if (now - _endArmedAt < EndConfirmMin) return;
+                _endArmedAt = -100f;
+                G.EndRoundEarly();
+                return;
+            }
+            if (!G.CanRoll) return;
+            _endArmedAt = -100f;
             _roll.interactable = false;
             DiceRoller.Play(Canvas, () => G.RollDice(playSound: false), () =>
             {
@@ -378,7 +411,7 @@ namespace MysteryGame.UI
                 var a = G.LastRoll.Value;
                 string head = a.Roll == 1 ? "<color=#FF4D4D>LOST TURN</color>" : a.Roll == 6 ? "<color=#FFD166>MASTER ROLL!</color>" : $"YOU ROLLED A {a.Roll}";
                 return $"{head}\n<size=24>{GameController.Describe(a)}</size>";
-            });
+            }, landed: () => { _rolledAt = Time.unscaledTime; Refresh(); });
         }
 
         private void SetTarget(string npc)
@@ -391,13 +424,15 @@ namespace MysteryGame.UI
         {
             var s = G.Session;
             if (s == null) return;
-            _targetLabel.text = _target == null ? $"Inspecting: {G.Context.DisplayLocation(G.CurrentLocation)}" : $"Talking to: {G.Context.NameOf(_target)}";
+            int cost = DiceRules.Cost(_target != null, _ownSkill.isOn, _askSkill.isOn);
+            _targetLabel.text = (_target == null ? $"Inspecting: {G.Context.DisplayLocation(G.CurrentLocation)}" : $"Talking to: {G.Context.NameOf(_target)}") +
+                                $"  <color=#9AA0B8><size=18>({cost} AP)</size></color>";
             _askSkill.interactable = _target != null;
             if (_target == null) _askSkill.isOn = false;
 
             if (!s.Current.HasValue || s.ActionsLeft == 0)
             {
-                _counter.text = G.TrialPending ? "" : "Roll the die first";
+                _counter.text = G.TrialPending ? "" : "Roll the dice first";
                 _counter.color = T.TextDim;
                 _send.interactable = false;
                 return;
@@ -419,7 +454,15 @@ namespace MysteryGame.UI
                 _input.text = "";
                 _ownSkill.isOn = _askSkill.isOn = false;
             }
-            await G.SubmitAction(text, _target, own, ask);
+            bool done = await G.SubmitAction(text, _target, own, ask);
+            // No answer from the Game Master: give the typed text back (unless the player already typed something new).
+            if (!done && G.Session != null && _input != null && string.IsNullOrEmpty(_input.text))
+            {
+                _input.text = text;
+                _ownSkill.isOn = own;
+                _askSkill.isOn = ask && _target != null;
+                UpdateCounter();
+            }
         }
 
         // ------------------------------------------------------------------ helpers

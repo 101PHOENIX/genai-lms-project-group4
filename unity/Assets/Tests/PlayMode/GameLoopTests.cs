@@ -109,9 +109,9 @@ namespace MysteryGame.Tests
             _g.ChooseDetective("borja");
             yield return Until(() => !_g.Busy && _g.Session != null);
             _g.BeginInvestigation();
-            _g.RollDice(); // 6 -> 25 words, 2 actions
+            _g.RollDice(); // 6 -> 40 words, 8 action points
             int before = _g.Session.ActionsLeft;
-            string tooLong = string.Join(" ", new string[30]).Replace(" ", "word ");
+            string tooLong = string.Join(" ", new string[50]).Replace(" ", "word ");
             Assert.IsNotNull(_g.Validate(tooLong, null, false, false));
             yield return Wait(_g.SubmitAction(tooLong, null, false, false));
             Assert.AreEqual(before, _g.Session.ActionsLeft);
@@ -130,6 +130,74 @@ namespace MysteryGame.Tests
             yield return Wait(_g.SubmitAction("Inspect the room", null, false, false));
             Assert.IsFalse(_g.Busy);
             Assert.AreEqual(before, _g.Session.ActionsLeft);
+        }
+
+        [UnityTest]
+        public IEnumerator Unanswered_action_leaves_no_line_in_the_log()
+        {
+            _g.GoToCharacterSelect();
+            _g.ChooseDetective("borja");
+            yield return Until(() => !_g.Busy && _g.Session != null);
+            _g.BeginInvestigation();
+            _g.GameMaster = new NullGameMaster();
+            _g.RollDice();
+            int lines = _g.Log.Count;
+            var t = _g.SubmitAction("Inspect the room", null, false, false);
+            yield return Wait(t);
+            Assert.IsFalse(t.Result, "not consumed");
+            Assert.AreEqual(lines, _g.Log.Count, "the unanswered line is taken back out of the log");
+        }
+
+        [UnityTest]
+        public IEnumerator Asking_who_the_killer_is_costs_no_points()
+        {
+            _g.GoToCharacterSelect();
+            _g.ChooseDetective("borja");
+            yield return Until(() => !_g.Busy && _g.Session != null);
+            _g.BeginInvestigation();
+            _g.GameMaster = new FixedGameMaster();
+            _g.RollDice();
+            int before = _g.Session.ActionsLeft;
+            yield return Wait(_g.SubmitAction("Who is the killer?", null, false, false));
+            Assert.AreEqual(before, _g.Session.ActionsLeft);
+            yield return Wait(_g.SubmitAction("Inspect the room", null, false, false));
+            Assert.AreEqual(before - DiceRules.InspectCost, _g.Session.ActionsLeft);
+        }
+
+        [UnityTest]
+        public IEnumerator Failed_case_generation_keeps_the_run_and_can_be_retried()
+        {
+            _g.GoToCharacterSelect();
+            _g.ChooseDetective("borja");
+            yield return Until(() => !_g.Busy && _g.Session != null);
+            _g.BeginInvestigation();
+            yield return PlayAllRounds();
+            _g.Vote(_g.Session.Case.CorrectVote);
+            var good = _g.CaseGenerator;
+            _g.CaseGenerator = new FailingCaseGenerator();
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("offline"));
+            _g.ContinueAfterVerdict();
+            yield return Until(() => !_g.Busy && _g.CaseFailed);
+            Assert.AreEqual(GameScreen.Incident, _g.Screen, "stays on the incident screen, not the title");
+            Assert.IsNotNull(_g.Run);
+            Assert.AreEqual(2, _g.Run.CaseNumber);
+
+            _g.CaseGenerator = good;
+            _g.RetryCase();
+            yield return Until(() => !_g.Busy && _g.Session != null && _g.Session.Phase == CasePhase.Incident);
+            Assert.IsFalse(_g.CaseFailed);
+            Assert.AreEqual(2, _g.Session.Case.case_number);
+        }
+
+        private sealed class FixedGameMaster : IGameMaster
+        {
+            public Task<ActionResult> ResolveAction(ActionRequest request) =>
+                Task.FromResult(new ActionResult { speaker = ActionResult.Narrator, reply = "Nobody can tell you that." });
+        }
+
+        private sealed class FailingCaseGenerator : ICaseGenerator
+        {
+            public Task<CaseFile> GenerateCase(GameContext context) => throw new InvalidOperationException("offline");
         }
 
         [UnityTest]
@@ -159,11 +227,15 @@ namespace MysteryGame.Tests
             int guard = 0;
             while (_g.Screen == GameScreen.Investigation && guard++ < 100)
             {
+                if (_g.TrialPending) { _g.EnterTrial(); continue; } // the bell rang: press "go to the class trial"
                 if (_g.CanRoll) { _g.RollDice(); continue; }
                 // Alternate: inspect the room / talk to whoever is here.
                 var here = _g.NpcsHere();
                 string target = guard % 2 == 0 && here.Count > 0 ? here[0] : null;
+                int before = _g.Session.ActionsLeft;
                 yield return Wait(_g.SubmitAction(target == null ? "Inspect the room" : "Where were you, please?", target, false, false));
+                // Not enough points for that action (e.g. 1 point left, nobody here to talk to): give up the rest.
+                if (_g.Session.ActionsLeft == before && _g.CanEndRound) _g.EndRoundEarly();
             }
         }
 

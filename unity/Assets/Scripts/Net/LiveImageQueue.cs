@@ -84,10 +84,13 @@ namespace MysteryGame.Net
             _epoch++;
             _pending.Clear();
             _done.Clear();
+            _inFlight.Clear();
             MadeBy.Clear();
             foreach (var (key, subject) in jobs)
                 _pending.Enqueue((key, (key == CrimeSceneKey ? crimeSceneStyle : clueStyle) + subject +
-                                       (useReferenceStyle ? referenceStyle : "") + suffix));
+                                       (useReferenceStyle ? referenceStyle : "") +
+                                       // a clue that must draw an initial keeps it: no "no text" suffix for it
+                                       (subject.Contains(CaseValidator.LetterMarker) ? ", no other text, no watermark" : suffix)));
             _seed = seed;
             var first = Providers.FirstOrDefault(p => p.Usable);
             int workers = first != null && first.Interval <= 0f
@@ -98,6 +101,11 @@ namespace MysteryGame.Net
 
         public bool TryGet(string key, out Texture2D tex) => _done.TryGetValue(key, out tex);
 
+        /// <summary>True once the key has an image (live or fallback) or is not queued at all.</summary>
+        public bool IsSettled(string key) => _done.ContainsKey(key) || !_pending.Any(p => p.key == key) && !_inFlight.Contains(key);
+
+        private readonly HashSet<string> _inFlight = new HashSet<string>();
+
         public Texture2D Fallback(string key) => key == CrimeSceneKey ? fallbackCrimeScene : fallbackClue;
 
         private IEnumerator Work(int epoch)
@@ -105,6 +113,7 @@ namespace MysteryGame.Net
             while (epoch == _epoch && _pending.Count > 0)
             {
                 var (key, prompt) = _pending.Dequeue();
+                _inFlight.Add(key);
                 bool scene = key == CrimeSceneKey;
                 int w = scene ? sceneWidth : size, h = scene ? sceneHeight : size;
                 Texture2D result = null;
@@ -143,6 +152,7 @@ namespace MysteryGame.Net
                 if (!live) Debug.LogWarning($"[Images] every provider failed for {key}. Using the fallback art.");
                 var final = live ? result : Fallback(key);
                 _done[key] = final;
+                _inFlight.Remove(key);
                 Ready?.Invoke(key, final, live);
             }
         }
