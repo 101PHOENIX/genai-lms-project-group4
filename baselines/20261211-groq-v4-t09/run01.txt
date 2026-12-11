@@ -1,0 +1,15 @@
+{
+  "case_number": 1,
+  "case_type": "standard",
+  "victim": "andrea",
+  "killer": "mario",
+  "accomplice": null,
+  "weapon": "plant‑based sedative vial",
+  "motive": "Andrea discovered Mario's use of a prohibited performance enhancer and threatened to expose him, so he silenced her with a sedative.",
+  "crime_location": "library",
+  "time_of_death": "23:40",
+  "truth_summary": "Andrea was preparing a report on a rare garden toxin when Mario slipped a dose of the sedative into her water bottle. The toxin caused cardiac arrest, and Andrea collapsed in the library. Mario staged the scene to look like an accident, erasing the evidence of his involvement. The combination of footprints, a torn notebook, security footage, and residue on the victim reveals his guilt.",
+  "crime_scene_prompt": "An unconscious anime girl lies on the library floor surrounded by scattered books, a toppled chair, and a faint glow from the green banker's lamps; her arms are relaxed at her sides and her eyes are closed.",
+  "host_announcement": "A quiet gasp ripples through the hallway as the body is discovered—another tragedy within these walls.",
+  "autopsy": {
+    "time_of_death_window": "23
