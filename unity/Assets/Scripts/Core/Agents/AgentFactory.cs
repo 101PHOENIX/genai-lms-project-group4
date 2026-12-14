@@ -16,6 +16,7 @@ namespace MysteryGame.Core.Agents
         public string Plot;     // plot_system_prompt.md    (plot agent: arc + ending)
         public string Host;     // host_system_prompt.md    (host agent)
         public string Music;    // music_system_prompt.md   (music agent)
+        public string Reactions; // reaction_system_prompt.md (event reactions; uses the host agent's model)
     }
 
     /// <summary>The four agents the game talks to, each already backed by its offline fallback.</summary>
@@ -26,6 +27,7 @@ namespace MysteryGame.Core.Agents
         public IStoryTeller Story;       // plot agent: arc + ending
         public IHostVoice Host;          // host agent: Host lines + trial debate
         public IMusicDirector Music;     // music agent
+        public IReactionWriter Reactions = new OfflineReactions(); // event reactions, baked at case start (host agent's model)
 
         /// <summary>agent name -> "HuggingFace (model)" or "Offline ...", for the title screen and logs.</summary>
         public Dictionary<string, string> Labels { get; } = new Dictionary<string, string>();
@@ -179,6 +181,21 @@ namespace MysteryGame.Core.Agents
 
             set.Host = host != null ? new HostAgent(host, json, prompts.Host, new OfflineHost(seed)) : (IHostVoice)new OfflineHost(seed);
             set.Music = music != null ? new MusicAgent(music, json, prompts.Music) : (IMusicDirector)new RuleMusicDirector();
+
+            // Reactions: same provider/model as the Host (characters' voices), own client and prompt. Baked in the
+            // background at case start, so a longer timeout than the Host's live lines is fine.
+            if (host != null && !string.IsNullOrWhiteSpace(prompts.Reactions))
+            {
+                var hs = settings.ForAgent("host");
+                var hp = hs.ResolveProvider(env, out string hkey);
+                try
+                {
+                    var rc = new LlmClient(http, json, hp, hkey, hs.model, hs.base_url, hs.timeout_seconds, hs.temperature) { MaxAttempts = 1 };
+                    set.Reactions = new ReactionAgent(rc, json, prompts.Reactions);
+                    set.Labels["reactions"] = rc.Label;
+                }
+                catch (ArgumentException e) { log?.Invoke($"[LLM] reactions: {e.Message}. Reactions play offline."); }
+            }
             return set;
         }
     }
