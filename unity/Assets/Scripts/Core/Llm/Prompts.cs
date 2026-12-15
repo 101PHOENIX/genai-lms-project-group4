@@ -55,6 +55,8 @@ namespace MysteryGame.Core.Llm
                 uses_own_skill = req.UsesOwnSkill,
                 action = "talk",
                 location = new Place { id = req.Location, name = ctx.DisplayLocation(req.Location), description = ctx.DescribeLocation(req.Location) },
+                cast = Cast(ctx, c, req.DetectiveId),
+                rooms = (ctx.locations ?? new List<string>()).Select(ctx.DisplayLocation).ToList(), // + each student's bedroom
                 asks_npc_skill = req.AsksNpcSkill,
                 revealable = access.RevealableViews.Select(v => new ClueBrief { id = v.Id, kind = v.Kind.ToString().ToLowerInvariant(), title = v.Title, description = v.Description }).ToList(),
                 locked_here = access.LockedHere.Select(k => new ClueBrief { id = k.id, kind = "key", title = k.name, description = "Locked: needs the " + k.requires_skill + " skill.", requires_skill = k.requires_skill }).ToList(),
@@ -83,6 +85,23 @@ namespace MysteryGame.Core.Llm
                 };
             }
             return json.ToJson(d);
+        }
+
+        /// <summary>
+        /// Everyone who exists in this school, with whether they are alive. Without this list a small model asked
+        /// "who did you see?" makes up a name, because it does not know who the other students are.
+        /// </summary>
+        public static List<string> Cast(GameContext ctx, CaseFile c, string detectiveId)
+        {
+            var alive = new HashSet<string>(ctx.alive ?? new List<string>());
+            return (ctx.characters ?? new List<CharacterInfo>()).Select(ch =>
+            {
+                string status = c != null && ch.id == c.victim ? "victim (dead)"
+                    : ch.id == detectiveId ? "Detective"
+                    : alive.Contains(ch.id) ? "alive"
+                    : "dead (earlier case)";
+                return ch.name + ": " + status;
+            }).ToList();
         }
 
         // ------------------------------------------------------------------ payload shapes
@@ -114,6 +133,8 @@ namespace MysteryGame.Core.Llm
             public bool uses_own_skill;
             public string action;
             public Place location;
+            public List<string> cast;   // the only people who exist: "Name: alive | victim (dead) | Detective | dead (earlier case)"
+            public List<string> rooms;  // the only common rooms; each student also has "<Name>'s Bedroom"
             public Npc npc;
             public bool asks_npc_skill;
             public List<ClueBrief> revealable;

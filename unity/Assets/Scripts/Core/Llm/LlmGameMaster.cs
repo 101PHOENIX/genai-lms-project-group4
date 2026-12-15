@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -16,7 +18,9 @@ namespace MysteryGame.Core.Llm
     ///   2. room searches use the case file directly; for dialogue, the ENGINE decides which clues the LLM may reveal.
     ///   3. "who is the killer?" never reaches the LLM; a culprit's confession or an NPC naming the culprit
     ///      is replaced by the offline answer.
-    ///   4. any network / JSON failure -> offline answer, so the game never stalls.
+    ///   4. a reply that names someone who does not exist (NameGuard) is asked again once, with the real cast;
+    ///      a second invented name -> offline answer.
+    ///   5. any network / JSON failure -> offline answer, so the game never stalls.
     /// </summary>
     public sealed class LlmGameMaster : ICaseGenerator, IGameMaster
     {
@@ -144,7 +148,9 @@ namespace MysteryGame.Core.Llm
             if (MockGameMaster.IsCheatQuestion(req.Text) || _actionClient == null) return _offline.Resolve(req);
 
             var access = ClueAccess.For(req);
-            string user = Prompts.Action(req, access, _json);
+            string first = Prompts.Action(req, access, _json), user = first;
+            var vocabulary = NameGuard.Vocabulary(req.Context, req.Case, req.Text);
+            foreach (var line in req.RecentDialogue ?? new List<string>()) NameGuard.AddWords(vocabulary, line);
 
             for (int attempt = 1; attempt <= 2; attempt++)
             {
@@ -159,7 +165,14 @@ namespace MysteryGame.Core.Llm
                 {
                     var r = _json.FromJson<ActionResult>(Json.ExtractObject(text));
                     if (r == null || string.IsNullOrWhiteSpace(r.reply)) continue;
-                    return Sanitize(r, req, access);
+                    var res = Sanitize(r, req, access);
+                    var invented = NameGuard.Invented(res.reply, vocabulary, req.Context?.characters?.Select(ch => ch.name));
+                    if (invented.Count == 0) return res;
+                    LastCaseReport += "\naction: invented " + string.Join(", ", invented);
+                    if (attempt == 2) break;
+                    user = first + "\n\nYour previous reply named people or places that do not exist in this school: " +
+                           string.Join(", ", invented) + ". Only the people in `cast` and the places in `rooms` exist. " +
+                           "Rewrite the reply without them: if the NPC does not know, they say so.";
                 }
                 catch (FormatException) { /* try once more */ }
             }
@@ -229,6 +242,164 @@ namespace MysteryGame.Core.Llm
                 $@"\b{who}\b,? (es|fue) (el|la) (asesin[oa]|culpable)\b|\b(el|la) (asesin[oa]|culpable) (es|fue) {who}\b|\b{who} (lo|la) mat[oó]\b",
                 RegexOptions.IgnoreCase);
             return naming.IsMatch(reply);
+        }
+    }
+
+    /// <summary>
+    /// Catches names the model made up ("Lucía told me...", "Mr. Tanaka saw it"): a capitalised word in the middle
+    /// of a sentence that appears nowhere in what the model was given (cast, rooms, case file, the player's words).
+    /// Small local models do this when asked "who did you see?". A word at the start of a sentence is capitalised
+    /// anyway, so there it only counts when it is a common given name (<see cref="GivenNames"/>).
+    /// </summary>
+    public static class NameGuard
+    {
+        private static readonly Regex Word = new Regex(@"\p{L}+(?:['’]\p{L}+)*");
+
+        /// <summary>Capitalised words that are not people: titles, days, months, languages, the setting.</summary>
+        private static readonly HashSet<string> Common = new HashSet<string>(new[]
+        {
+            "I", "I'm", "I'd", "I'll", "I've", "OK", "Okay", "God", "Dios", "Oh", "Hey", "Detective", "Host", "Director",
+            "Directora", "Principal", "Headmaster", "Mr", "Mrs", "Ms", "Miss", "Sr", "Sra", "Srta", "Señor", "Señora",
+            "Señorita", "Professor", "Profesor", "Profesora", "Teacher", "Doctor", "Doctora", "Dr", "Class", "Trial",
+            "Academy", "School", "Highschool", "High", "Room", "Hall",
+            "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+            "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo",
+            "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+            "November", "December", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto",
+            "Septiembre", "Octubre", "Noviembre", "Diciembre",
+            "English", "Spanish", "Inglés", "Español", "Madrid", "Spain", "España", "Boadilla", "Montegancedo", "UPM",
+            "Christmas", "Navidad", "Internet",
+        }.Select(Norm));
+
+        /// <summary>
+        /// Given names models reach for, checked even at the start of a sentence ("Lucía estaba allí"). Names that are
+        /// also ordinary words (Will, May, Grace, Luz, Dolores, Victoria...) are left out on purpose.
+        /// </summary>
+        private static readonly HashSet<string> GivenNames = new HashSet<string>(new[]
+        {
+            // Spanish
+            "Lucía", "Carmen", "Lucas", "Hugo", "Martín", "Daniel", "Pedro", "Carlos", "Javier", "Sergio", "Miguel",
+            "Alejandro", "Álvaro", "Diego", "Adrián", "David", "Manuel", "Antonio", "José", "Francisco", "Juan",
+            "Luis", "Raúl", "Rubén", "Iván", "Óscar", "Fernando", "Jorge", "Alberto", "Gonzalo", "Nicolás", "Mateo",
+            "Leo", "Enzo", "Bruno", "Marcos", "Paula", "Laura", "Sara", "María", "Marta", "Elena", "Irene", "Claudia",
+            "Sofía", "Julia", "Valeria", "Daniela", "Carla", "Nerea", "Noelia", "Cristina", "Raquel", "Beatriz",
+            "Silvia", "Patricia", "Natalia", "Lorena", "Rocío", "Nuria", "Inés", "Lola", "Ana", "Isabel", "Teresa",
+            "Jimena", "Ainhoa", "Iker", "Unai", "Aitor", "Mikel",
+            // English
+            "John", "James", "Michael", "Robert", "Thomas", "Charles", "Christopher", "Matthew", "Anthony", "Steven",
+            "Andrew", "Kevin", "Brian", "George", "Edward", "Ryan", "Jacob", "Ethan", "Tyler", "Jake", "Emily",
+            "Emma", "Olivia", "Sophia", "Isabella", "Charlotte", "Amelia", "Jessica", "Jennifer", "Sarah", "Elizabeth",
+            "Mary", "Linda", "Susan", "Karen", "Nancy", "Lisa", "Rachel", "Hannah", "Lily", "Chloe", "Alice", "Lucy",
+            // Japanese (anime setting)
+            "Tanaka", "Suzuki", "Sato", "Takahashi", "Watanabe", "Yamamoto", "Nakamura", "Kobayashi", "Kato",
+            "Yamada", "Hiroshi", "Takeshi", "Kenji", "Haruto", "Yuki", "Sakura", "Hinata", "Aiko", "Yuna", "Rin",
+            "Ren", "Sora", "Kaito", "Akira", "Hana", "Mei", "Haruka", "Kenta",
+        }.Select(Norm));
+
+        /// <summary>Every word the model was given: names, rooms, skills, the case file and <paramref name="extra"/>.</summary>
+        public static HashSet<string> Vocabulary(GameContext ctx, CaseFile c, params string[] extra)
+        {
+            var words = new HashSet<string>();
+            if (ctx != null)
+            {
+                AddWords(words, ctx.school_name);
+                AddWords(words, ctx.dormitory_description);
+                foreach (var ch in ctx.characters ?? new List<CharacterInfo>())
+                {
+                    AddWords(words, ch.name); AddWords(words, ch.id); AddWords(words, ch.skill);
+                    AddWords(words, ch.skill_detail); AddWords(words, ch.personality);
+                }
+                foreach (var l in ctx.locations ?? new List<string>()) AddWords(words, ctx.DisplayLocation(l));
+                foreach (var l in ctx.location_info ?? new List<LocationInfo>()) { AddWords(words, l.name); AddWords(words, l.description); }
+                AddWords(words, "Bedroom");
+            }
+            if (c != null)
+            {
+                foreach (var s in new[] { c.weapon, c.motive, c.truth_summary, c.host_announcement, c.time_of_death }) AddWords(words, s);
+                var a = c.autopsy;
+                if (a != null)
+                    foreach (var s in new[] { a.time_of_death_window, a.cause_of_death, a.body_condition, a.signs_of_struggle, a.notes }) AddWords(words, s);
+                foreach (var k in c.key_clues ?? new List<KeyClue>()) { AddWords(words, k.name); AddWords(words, k.description); }
+                foreach (var m in c.minor_clues ?? new List<MinorClue>()) AddWords(words, m.description);
+                foreach (var f in c.false_clues ?? new List<FalseClue>()) AddWords(words, f.description);
+                foreach (var s in c.npc_secrets ?? new List<NpcSecret>()) { AddWords(words, s.alibi); AddWords(words, s.secret); }
+            }
+            foreach (var s in extra ?? new string[0]) AddWords(words, s);
+            return words;
+        }
+
+        public static void AddWords(HashSet<string> words, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            foreach (Match m in Word.Matches(text)) words.Add(Norm(m.Value));
+        }
+
+        /// <summary>
+        /// Capitalised words of <paramref name="text"/> that the model made up, in order: mid-sentence words in neither
+        /// list, and at the start of a sentence a given name or a misspelt cast name ("Marcho" for Marco).
+        /// </summary>
+        public static List<string> Invented(string text, HashSet<string> vocabulary) => Invented(text, vocabulary, null);
+
+        /// <param name="castNames">Real names; a word one letter longer or shorter than one is a misspelling.</param>
+        public static List<string> Invented(string text, HashSet<string> vocabulary, IEnumerable<string> castNames)
+        {
+            var bad = new List<string>();
+            if (string.IsNullOrEmpty(text)) return bad;
+            var cast = (castNames ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrEmpty(n)).Select(Norm).ToList();
+            foreach (Match m in Word.Matches(text))
+            {
+                string w = m.Value;
+                if (w.Length < 2 || !char.IsUpper(w[0]) || !w.Skip(1).Any(char.IsLower)) continue; // "ok", "NO", "I"
+                string n = Norm(w);
+                if (vocabulary.Contains(n) || Common.Contains(n) || bad.Contains(w)) continue;
+                if (StartsSentence(text, m.Index) && !GivenNames.Contains(n) && !cast.Any(c => Misspelt(n, c))) continue;
+                bad.Add(w);
+            }
+            return bad;
+        }
+
+        private static bool StartsSentence(string s, int i)
+        {
+            for (int j = i - 1; j >= 0; j--)
+            {
+                char ch = s[j];
+                if (ch == '.' && AfterTitle(s, j)) return false; // "Mr. Tanaka" is mid-sentence
+                if (ch == '\n' || ".!?…:;".IndexOf(ch) >= 0) return true;
+                if (char.IsWhiteSpace(ch) || "\"'“”‘’«»([¡¿*_—–-".IndexOf(ch) >= 0) continue;
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>One letter added or dropped: "marcho" / "marco". A changed letter is not counted ("hablo" / "pablo").</summary>
+        private static bool Misspelt(string w, string name)
+        {
+            if (name.Length < 4 || Math.Abs(w.Length - name.Length) != 1) return false;
+            string longer = w.Length > name.Length ? w : name, shorter = w.Length > name.Length ? name : w;
+            for (int i = 0; i < longer.Length; i++)
+                if (longer.Remove(i, 1) == shorter) return true;
+            return false;
+        }
+
+        private static readonly HashSet<string> Titles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "Mr", "Mrs", "Ms", "Dr", "Sr", "Sra", "Srta", "Prof", "St" };
+
+        /// <summary>True when the full stop at <paramref name="dot"/> ends a title such as "Mr." or "Sra.".</summary>
+        private static bool AfterTitle(string s, int dot)
+        {
+            int start = dot;
+            while (start > 0 && char.IsLetter(s[start - 1])) start--;
+            return start < dot && Titles.Contains(s.Substring(start, dot - start));
+        }
+
+        /// <summary>"Ángela's" -> "angela": no case, no accents, no possessive.</summary>
+        private static string Norm(string w)
+        {
+            w = Regex.Replace(w, @"['’]s$", "", RegexOptions.IgnoreCase);
+            var sb = new StringBuilder();
+            foreach (char ch in w.Normalize(NormalizationForm.FormD))
+                if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark) sb.Append(char.ToLowerInvariant(ch));
+            return sb.ToString();
         }
     }
 

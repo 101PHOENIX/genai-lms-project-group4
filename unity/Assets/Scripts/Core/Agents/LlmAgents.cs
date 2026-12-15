@@ -220,6 +220,14 @@ namespace MysteryGame.Core.Agents
                 LastError = "host line named the culprit";
                 return _offline.Pick(req.Event);
             }
+            var vocabulary = NameGuard.Vocabulary(ctx, c, req.Arc?.title, req.Arc?.premise, req.Arc?.opening, req.Arc?.host_motive);
+            foreach (var l in req.RecentDialogue ?? new List<string>()) NameGuard.AddWords(vocabulary, l);
+            var invented = NameGuard.Invented(line, vocabulary, ctx?.characters?.Select(ch => ch.name));
+            if (invented.Count > 0)
+            {
+                LastError = "host line invented " + string.Join(", ", invented);
+                return _offline.Pick(req.Event);
+            }
             return line;
         }
 
@@ -265,13 +273,14 @@ namespace MysteryGame.Core.Agents
         {
             var result = new List<TrialStatement>();
             raw = raw ?? new List<TrialStatement>();
+            var vocabulary = NameGuard.Vocabulary(req.Context, req.Case);
             foreach (var id in req.Suspects)
             {
                 string name = req.Context.NameOf(id);
                 var st = raw.FirstOrDefault(s => s != null && (string.Equals((s.speaker ?? "").Trim(), id, StringComparison.OrdinalIgnoreCase) ||
                                                                string.Equals((s.speaker ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase)));
                 string text = Clip(SpeakerPrefix.Strip(st?.statement, name, id), 400);
-                if (string.IsNullOrEmpty(text) ||
+                if (string.IsNullOrEmpty(text) || NameGuard.Invented(text, vocabulary, req.Context.characters?.Select(ch => ch.name)).Count > 0 ||
                     LlmGameMaster.Leaks(text, new ActionRequest { Case = req.Case, Context = req.Context, TargetNpc = id }))
                 {
                     result.Add(OfflineHost.Alibi(req, id));
