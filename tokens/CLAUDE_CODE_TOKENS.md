@@ -2,7 +2,7 @@
 
 How the game was built with Claude Code (the AI coding assistant): every prompt the developer wrote, in order, and
 the tokens each one cost. Taken from the local session transcripts in `~/.claude/projects/C--Users-borba-genAIproject/`.
-Period: 2026-11-23 to 2026-12-15. Generated on 2026-12-15 12:00 UTC;
+Period: 2026-11-23 to 2026-12-15. Generated on 2026-12-15 12:22 UTC;
 the session that wrote this file was still running, so its last calls are not counted.
 
 These are the tokens spent *developing* the game. The tokens the game spends at play time (Groq, Ollama, Cloudflare)
@@ -12,9 +12,9 @@ Secrets pasted into prompts (API keys, tokens, account ids, e-mail addresses) ar
 
 ## Totals
 
-- **255,451,368 tokens** in **1,293 model calls**, **101 prompts**, **11 sessions**.
-- Output (code, text and reasoning written by the model): **1,285,588**.
-- New input: 2,816; written to the prompt cache: 3,884,249; read back from the cache: 250,278,715.
+- **266,255,884 tokens** in **1,330 model calls**, **106 prompts**, **11 sessions**.
+- Output (code, text and reasoning written by the model): **1,319,505**.
+- New input: 2,902; written to the prompt cache: 3,937,009; read back from the cache: 260,996,468.
 - 98.0% of all tokens are cache reads: each call re-reads the conversation so far, which the
   cache makes much cheaper than new input.
 
@@ -25,14 +25,14 @@ served from the cache; **Output** = tokens the model generated (thinking include
 
 | Model | Calls | Input | Cache write | Cache read | Output | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `claude-opus-5-5` | 1,291 | 2,812 | 3,866,625 | 250,274,807 | 1,283,401 | 255,427,645 |
+| `claude-opus-5-5` | 1,328 | 2,898 | 3,919,385 | 260,992,560 | 1,317,318 | 266,232,161 |
 | `claude-haiku-5-5` | 2 | 4 | 17,624 | 3,908 | 2,187 | 23,723 |
 
 ## Main sessions and subagents
 
 | Who | Calls | Input | Cache write | Cache read | Output | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Main sessions | 1,245 | 2,720 | 3,558,958 | 246,894,046 | 1,259,638 | 251,715,362 |
+| Main sessions | 1,282 | 2,806 | 3,611,718 | 257,611,799 | 1,293,555 | 262,519,878 |
 | Subagents | 48 | 96 | 325,291 | 3,384,669 | 25,950 | 3,736,006 |
 
 ## By day
@@ -46,8 +46,8 @@ served from the cache; **Output** = tokens the model generated (thinking include
 | 2026-12-10 | 438 | 968 | 1,483,511 | 84,099,467 | 329,358 | 85,913,304 |
 | 2026-12-11 | 132 | 286 | 274,821 | 26,351,825 | 85,639 | 26,712,571 |
 | 2026-12-14 | 71 | 158 | 207,344 | 10,711,436 | 69,440 | 10,988,378 |
-| 2026-12-15 | 76 | 168 | 235,924 | 12,156,599 | 72,355 | 12,465,046 |
-| **Total** | 1,293 | 2,816 | 3,884,249 | 250,278,715 | 1,285,588 | 255,451,368 |
+| 2026-12-15 | 113 | 254 | 288,684 | 22,874,352 | 106,272 | 23,269,562 |
+| **Total** | 1,330 | 2,902 | 3,937,009 | 260,996,468 | 1,319,505 | 266,255,884 |
 
 ## By session
 
@@ -62,7 +62,7 @@ served from the cache; **Output** = tokens the model generated (thinking include
 | [`b5b6dbb2`](#session-b5b6dbb2) | 2026-12-10 11:44 | 2026-12-10 21:20 | 36 | 438 | 968 | 1,483,511 | 84,099,467 | 329,358 | 85,913,304 |
 | [`cd1af530`](#session-cd1af530) | 2026-12-11 15:06 | 2026-12-11 15:38 | 5 | 132 | 286 | 274,821 | 26,351,825 | 85,639 | 26,712,571 |
 | [`e20ea188`](#session-e20ea188) | 2026-12-14 21:25 | 2026-12-14 21:51 | 9 | 71 | 158 | 207,344 | 10,711,436 | 69,440 | 10,988,378 |
-| [`2bee013e`](#session-2bee013e) | 2026-12-15 11:26 | 2026-12-15 12:00 | 7 | 76 | 168 | 235,924 | 12,156,599 | 72,355 | 12,465,046 |
+| [`2bee013e`](#session-2bee013e) | 2026-12-15 11:26 | 2026-12-15 12:22 | 12 | 113 | 254 | 288,684 | 22,874,352 | 106,272 | 23,269,562 |
 
 ## Prompts
 
@@ -993,7 +993,7 @@ but not only put the numbers, but also the different prompts that i used to crea
 
 ### Session 2bee013e
 
-2026-12-15 · 7 prompts · 12,465,046 tokens (72,355 output)
+2026-12-15 · 12 prompts · 23,269,562 tokens (106,272 output)
 
 **1.** 11:26 · 51,583 tokens, 8 output, 1 calls
 
@@ -1042,10 +1042,72 @@ hay un error en los diálogos, y es que se inventa nombres y cosas así. intenta
 quiero que siempre responda en inglés, y optimiza lo máximo esto
 ````
 
-**7.** 11:59 · 1,542,953 tokens, 3,067 output, 6 calls
+**7.** 11:59 · 5,971,040 tokens, 23,480 output, 22 calls
 
 ````text
 sigue entonces haciendo el artefact, y pon tambien los prompts al donde los prompts que te estuve diciendo que guardaras de esta sesión
+````
+
+**8.** 12:13 · 3,899,995 tokens, 8,121 output, 13 calls
+
+````text
+>_ OpenAI Codex (v0.177.4)
+     ~\genAIproject
+• Model changed to gpt-6.3-astra xhigh
+
+revisa bugfixes del videojuego, UI y música
+
+Voy a revisar los cambios recientes del juego y las pruebas disponibles, con especial atención a la interfaz y la música. Si encuentro fallos reproducibles, los corregiré y comprobaré el resultado.
+Las 202 pruebas de lógica pasan. He encontrado un posible solapamiento de audio durante la introducción y un archivo de Unity que conserva el nombre antiguo de la prueba de tiradas bajas. Voy a comprobar ambos en PlayMode y a revisar qué pasa al cambiar de ronda y de caso.
+• Edited unity\Assets\Tests\PlayMode\GameLoopTests.cs (+50 -0)
++using MysteryGame.Audio;
++using MysteryGame.Core.Agents;
+    ⋮
+He localizado dos fallos concretos. Al empezar el segundo caso, el agente musical recibe la ronda y las pistas del anterior. Además, durante la intro pueden sonar voces del juego cuando termina de generarse el caso. Estoy añadiendo pruebas para reproducirlos antes de aplicar los cambios.
+You approved codex to run $project = (Resolve-Path .\unity).Path ... this time
+También he encontrado instrucciones antiguas que aún dicen al anfitrión que sacar un 1 hace perder el turno. Las actualizaré para que coincidan con los 2 puntos de acción que ya concede el juego. En la interfaz revisaré que una habilidad marcada en una ronda no bloquee la siguiente.
+
+no, pero quiero que dejes que cuando tirey saque un 1 pierda turno
+
+You approved codex to run $project = (Resolve-Path .\unity).Path ... this time
+You approved codex to run if (!(Test-Path -LiteralPath 'unity/Assets/StreamingAssets/image_config.json.... this time
+He restaurado la regla de sacar un 1 significa perder el turno.
+
+- Dados: 0 puntos de acción y paso a la siguiente ronda. Si es la séptima, toca juicio.
+- UI: aviso de turno perdido, reactivación correcta de los controles y limpieza de habilidades entre rondas.
+- Música: corregidos los solapamientos durante la intro, las transiciones bruscas y el arrastre de información del caso anterior.
+
+Verificación: 202 pruebas de lógica y 13 de Unity PlayMode superadas, sin fallos.
+
+La comprobación del audio ha sido técnica, sin escucha manual. Los cambios están guardados localmente, sin commit.
+
+
+
+este fue mi chat con codex, para que lo registres. Quiero que hagas pull a github y que actualices el resumen
+````
+
+**9.** 12:15 · 614,763 tokens, 276 output, 2 calls
+
+````text
+yes
+````
+
+**10.** 12:15 · 924,368 tokens, 1,241 output, 3 calls
+
+````text
+yes
+````
+
+**11.** 12:19 · 310,202 tokens, 1,275 output, 1 calls
+
+````text
+pero en el iteration log no estan TODOS los prompts usados para este proyeco
+````
+
+**12.** 12:22 · 627,101 tokens, 2,591 output, 2 calls
+
+````text
+incluyelos porfa
 ````
 
 To refresh this file, run `python tokens/claude_code_tokens.py`.
