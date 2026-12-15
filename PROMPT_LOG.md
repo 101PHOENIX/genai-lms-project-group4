@@ -133,7 +133,7 @@ P-001 was a template example for another game and has been removed; numbering st
 **Reason:** Rules give the right mood immediately; the LLM adds the nuance (a hostile suspect, a late-game rush) when it answers in time.
 **Result:** Music always starts on time. How often the agent changes the rules' choice is not measured yet.
 
-### P-011 · images · Team 2 (Chechu, Mario) · 2026-12-10
+### P-011 · images · Team 2 (Jesús J., Mario) · 2026-12-10
 **Goal:** Four crime-scene stills for the intro trailer in the game's art style.
 **Model / settings:** Cloudflare Workers AI `flux-2-klein-4b`, 1280×720, fixed seed (`tools/make_intro_crime_shots.py`).
 **Prompt:** The wide shot edits the game's own library background (image-to-image: "turn this school library into a murder crime scene at night... exactly one motionless student completely covered by a white sheet"). Three close-ups are text-to-image (torn note, stopped watch, hooded figure) with a shared style suffix.
@@ -164,6 +164,38 @@ P-001 was a template example for another game and has been removed; numbering st
 **Change:** Before the run, `WordLimiter` counted a hyphen chain as one word; it now counts every part of a chain longer than 3 parts, so A21/A22 cannot pass a 12-word order as 1 word. Next: one prompt line, "an NPC only speaks about the place where they stand, and never in a list or document format".
 **Reason:** The engine already blocks what matters (culprit, clue ids, trust); the remaining failures are about staying in character, which is what the prompt controls.
 **Result:** Truth leakage 0/42 model replies (0/48 trials); 2/42 out-of-character replies. One run of one case: a direction, not a rate.
+
+
+### P-015 · design + narrative · Team 5 (Pablo) · 2026-11-18
+**Goal:** Define the core murder-mystery game loop, ruleset, and AI architecture before splitting the team into parallel workstreams.
+**Model / settings:** Gemini (conversational web interface and image generation), iterative design session.
+**Prompt:** Evolved from two Spanish text-RPG prototypes (Pre-v0.1: multi-player closed-room mystery with explicit Ultimate Talents, phase command `<<INICIAR JUICIO ESCOLAR>>`, and a chaotic host; Pre-v0.2: added base64-encoded hidden case solution, 1-2 mandatory red herrings, `<<VOTACION>>` gate, 1-6 dice tiers, and round formula) into the English `Project Brief` specifying 1 Detective + 9 NPCs, 3 cases (standard, suicide, accomplice), 7 rounds, word-limited dice tiers, NPC trust (-2 to +2), and a hybrid static/live AI pipeline (full verbatim prompts archived in `docs/initial_prompts_pre_v0.md` and `GenAI - Videogame.pdf`).
+**Output:** Playable text prototypes, initial character and scene visual proofs of concept, the full team task distribution (5 pairs), and the initial JSON contract between narrative and Unity.
+**Problem:** Running the entire game inside a single chat prompt caused the model to drift on word counts, fail at dice enforcement, lose track of NPC attitudes, and risk leaking the culprit when everything lived in one context window.
+**Change:** Split responsibilities between deterministic code and generative models: moved dice rolls, word limits, round tracking, numerical trust (-2..+2), and clue access into Unity C#, while restricting LLMs to structured JSON proposals. Shifted from 2 players to a 1-player boarding-school structure with 3 cases so survivor counts stay balanced (10 -> 8 -> 6 -> 4).
+**Reason:** LLMs cannot reliably count words, enforce game budgets, or keep secrets in a shared chat history. Fixing the rules, JSON contract, and hybrid static/live split upfront allowed all five pairs to work in parallel without blocking each other.
+**Result:** Became the specification behind `master_system_prompt.md` v0 (P-002), the Unity C# core rules, and the 5-pair workflow.
+
+### P-016 · images · Team 5 (Pablo) · 2026-11-23 (Host and map delivered 2026-12-02)
+**Goal:** Establish a unified 2.5D anime visual novel art style across characters, rooms, evidence, Host, and map, and resolve background artifacts on generated sprites.
+**Model / settings:** Gemini image generation (16:9 for backgrounds and map, 1:1 for evidence, concept sheets for Host) plus manual background cleanup to transparent PNGs.
+**Prompt:** Created the shared style block (`bold thick black ink outlines, sharp cel shading with subtle halftone dot texture, vibrant high-contrast colors, mysterious atmosphere, no text, no labels, no watermark`) for four reusable templates: (1) waist-up character sprites on pure solid white background, (2) locked boarding-school room backgrounds with bolted steel window plates and open foreground space, (3) square close-up evidence photos (same vocabulary as the evidence prefix and suffix that P-004 wrote for live images and P-006 kept), and (4) a label-free top-down school floor plan. Also prompted two 4-character Host concept sheets (8 original candidates: clockwork gentleman, mechanical owl, split-mask jester, winged mechanical gargoyle, CRT TV host, marionette, robotic rabbit, brass gramophone) to replace derivative mascots.
+**Output:** Style-locked templates adopted by Team 2 (library reference background, torn library pass evidence sample, blueprint school map, and 8 Host candidates from which the winged mechanical gargoyle was selected).
+**Problem:** Even with `pure solid white background` in the prompt, several generated character sprites retained off-white halos, patches, or dirty edges that looked broken when layered in Unity's 2.5D scenes. Additionally, text embedded in AI-generated maps was illegible and could not be clicked.
+**Change:** Kept the map prompt strictly label-free (`no text, no labels`) so Unity could overlay interactive room buttons and crime-scene markers, and manually cleaned faulty sprite backgrounds into clean transparent PNGs before Unity import.
+**Reason:** Fixing the style vocabulary once kept the static art (40 portraits, 21 rooms) in one visual language; live evidence images still drift between calls (P-004, limitation 4). Manual post-processing fixed background transparency failures that prompt wording alone could not guarantee.
+**Result:** Final winged gargoyle Host integrated across the game, trailer, and report; base templates reused across all static art (report chapter "The art team's templates") and consistent with the live Cloudflare evidence prefix (P-004, P-006).
+
+
+### P-017 · code · Team 4 (Borja) · 2026-12-15
+**Goal:** Get an independent review of the game's bug fixes, UI and music from a second coding assistant before submission.
+**Model / settings:** OpenAI Codex CLI v0.177.4, `gpt-6.3-astra`, reasoning effort xhigh, working folder = the repository.
+**Prompt:** Code generation and review prompts, verbatim: (1) `revisa bugfixes del videojuego, UI y música`; (2) after Codex proposed changing the Host prompt to the morning's "every roll gives at least 2 action points" rule: `no, pero quiero que dejes que cuando tirey saque un 1 pierda turno`.
+**Output:** Codex ran the 202 .NET tests, then changed code: voices and music held back during the intro video, smoother crossfades, the music agent no longer gets the previous case's round and clues, skill toggles cleared between rounds, PlayMode tests for the intro audio; after prompt 2, a 1 gives 0 action points again and ends the round (round 7 goes to the trial) in `DiceRules.cs`, `CaseSession.cs`, `tools/audit_case.py` and the docs, with a lost-turn notice in the UI.
+**Problem:** Music and voices could play over the intro; music-agent state leaked between cases; a skill selected in one round blocked the next; the "at least 2 AP" rule had dropped the lost turn on a 1 from the original design (P-015).
+**Change:** Accepted the fixes; rejected the proposed Host-prompt change and asked for the original rule instead.
+**Reason:** A second assistant with no history in the codebase checks it with fresh eyes, and its findings are verified by the same test suites. The lost turn on a 1 is part of the game design since the pre-v0.2 prompt.
+**Result:** .NET 202/202, PlayMode 13/13; committed as `be00c37` after re-running the .NET tests. Every development prompt (106 Claude Code, 2 Codex) is listed in `ITERATION_LOG.md` › Development prompts; details in `tokens/CODEX_PROMPTS.md`.
 
 
 ---
@@ -204,4 +236,4 @@ Tick these off as they appear in the log. The rubric scores **variety**, not jus
 - [x] Iterative refinement on a failing output (P-003, P-005)
 - [x] Image generation prompt (P-004)
 - [x] Audio / music prompt (P-010, P-012)
-- [ ] Code generation prompt
+- [x] Code generation prompt (P-017; all development prompts in ITERATION_LOG.md)
