@@ -251,6 +251,22 @@ namespace CoreTests
         }
 
         [Fact]
+        public void One_owner_never_locks_two_clues_in_different_rooms()
+        {
+            var ctx = Repo.Context();
+            var c = Repo.Sample();
+            CaseValidator.Repair(c, ctx);
+            var first = c.key_clues.First(k => !string.IsNullOrEmpty(k.requires_skill));
+            var other = c.key_clues.First(k => k != first && k.location != first.location);
+            c.key_clues.ForEach(k => { if (k != first) k.requires_skill = null; });
+            other.requires_skill = first.requires_skill;      // same skill, another room: unreachable
+            CaseValidator.Repair(c, ctx);
+            // The first one in the case file keeps the lock; the other opens without the skill.
+            var still = new[] { first.id, other.id }.Where(id => c.key_clues.Single(k => k.id == id).requires_skill != null).ToList();
+            Assert.Single(still);
+        }
+
+        [Fact]
         public void Skill_owners_are_placed_where_their_locked_clue_is()
         {
             var ctx = Repo.Context();
@@ -574,6 +590,42 @@ namespace CoreTests
             Assert.Contains("k4", ClueAccess.For(ask).Revealable);
             ask.TrustBefore = 0;
             Assert.DoesNotContain("k4", ClueAccess.For(ask).Revealable);
+        }
+
+        [Fact]
+        public async Task Npc_skill_always_reveals_the_clue_it_opens_even_if_the_llm_forgets_it()
+        {
+            var c = Repo.Sample();
+            var req = Talk(c, "doruk", "Could you use your engineering to open this panel?", trust: 1);
+            req.Location = "dorm_jesus"; req.AsksNpcSkill = true;
+            var http = new FakeHttp().Reply(200, Repo.Gemini("{\"speaker\":\"doruk\",\"reply\":\"Give me a second, I will take a look.\",\"trust_change\":0,\"revealed_clues\":[],\"expression\":\"neutral\"}"));
+            var r = await Gm(http).ResolveAction(req);
+            Assert.Contains("k4", r.revealed_clues);
+
+            req.TrustBefore = 0; // no trust: the skill is not used, nothing is forced
+            var again = new FakeHttp().Reply(200, Repo.Gemini("{\"speaker\":\"doruk\",\"reply\":\"Why should I help you?\",\"trust_change\":0,\"revealed_clues\":[\"k4\"],\"expression\":\"angry\"}"));
+            Assert.DoesNotContain("k4", (await Gm(again).ResolveAction(req)).revealed_clues);
+        }
+
+        [Fact]
+        public void Every_skill_route_opens_its_locked_clue_offline()
+        {
+            var c = Repo.Sample();
+            CaseValidator.Repair(c, Repo.Context());
+            var mock = new MockGameMaster(seed: 1);
+
+            var own = Inspect(c, "dorm_jesus", ownSkill: true);           // own skill, searching the room
+            own.DetectiveId = "doruk"; own.DetectiveSkill = "Engineer";
+            Assert.Contains("k4", mock.Resolve(own).revealed_clues);
+
+            var ownTalking = Talk(c, "alba", "Let me check this panel.", trust: 1); // own skill, with someone there
+            ownTalking.Location = "dorm_jesus"; ownTalking.UsesOwnSkill = true;
+            ownTalking.DetectiveId = "doruk"; ownTalking.DetectiveSkill = "Engineer";
+            Assert.Contains("k4", mock.Resolve(ownTalking).revealed_clues);
+
+            var ask = Talk(c, "doruk", "You idiot, open it.", trust: 1);     // NPC's skill: rude wording, trust was 1
+            ask.Location = "dorm_jesus"; ask.AsksNpcSkill = true;
+            Assert.Contains("k4", mock.Resolve(ask).revealed_clues);
         }
 
         private static ActionRequest Talk(CaseFile c, string npc, string text, int trust = 0) => new ActionRequest

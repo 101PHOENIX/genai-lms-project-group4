@@ -227,6 +227,10 @@ namespace MysteryGame.Core.Llm
                 res.expression = req.TargetNpc == null ? "neutral" : "nervous";
                 res.revealed_clues = safe.revealed_clues.Where(access.Revealable.Contains).ToList();
             }
+            // A skill that opens a locked clue here always pays off: the player spent 3 points and the right skill.
+            if (access.SkillOpened.Count > 0)
+                res.revealed_clues = access.SkillOpened.Concat(res.revealed_clues).Distinct()
+                    .Take(Math.Max(2, access.SkillOpened.Count)).ToList();
             return res;
         }
 
@@ -456,6 +460,8 @@ namespace MysteryGame.Core.Llm
         public List<ClueView> RevealableViews { get; } = new List<ClueView>();
         /// <summary>Key clues here that need a skill nobody used (the LLM may hint at them).</summary>
         public List<KeyClue> LockedHere { get; } = new List<KeyClue>();
+        /// <summary>Locked key clues this action's skill opens: always revealed, whatever the LLM answers.</summary>
+        public List<string> SkillOpened { get; } = new List<string>();
 
         public static ClueAccess For(ActionRequest req)
         {
@@ -475,7 +481,7 @@ namespace MysteryGame.Core.Llm
             foreach (var k in c.key_clues.Where(k => k.location == req.Location && !found.Contains(k.id)))
             {
                 if (string.IsNullOrEmpty(k.requires_skill)) { if (req.TargetNpc == null) Add(k.id); }
-                else if (SkillOpens(k)) Add(k.id);
+                else if (SkillOpens(k)) { Add(k.id); if (a.Revealable.Contains(k.id)) a.SkillOpened.Add(k.id); }
                 else if (req.TargetNpc == null) a.LockedHere.Add(k);
             }
 
