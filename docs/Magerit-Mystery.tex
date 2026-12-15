@@ -80,9 +80,9 @@
 \newcommand{\slot}[1]{{\sffamily\bfseries\color{rose}[#1]}}
 \newcommand{\repo}{https://github.com/101PHOENIX/genai-lms-project-group4}
 % Reviewed revision: update these three lines together after the next commit to main.
-\newcommand{\revision}{036e5d6f8ceba2a75217f2f2dae0b89d66009869}
-\newcommand{\shortrev}{036e5d6}
-\newcommand{\commitcount}{75 commits, 15 of them merges,}
+\newcommand{\revision}{df39cdbbe746f9afe390369eb79327baf2e2a7ff}
+\newcommand{\shortrev}{df39cdb}
+\newcommand{\commitcount}{76 commits, 15 of them merges,}
 \newcommand{\src}[2]{\href{\repo/blob/\revision/#1}{#2}}
 \newcommand{\folder}[2]{\href{\repo/tree/\revision/#1}{#2}}
 \newcommand{\core}[2]{\src{unity/Assets/Scripts/Core/#1.cs}{#2}}
@@ -937,7 +937,7 @@ A local 7B model takes about 55 s for an arc & Request it during character selec
 The pairs worked in parallel against fixed contracts instead of waiting for each other. The narrative pair supplied \src{narrative/sample_case.json}{\texttt{sample\_case.json}}, a complete hand-written case, before the live generator was dependable; the validator and the Unity code follow its shape. \src{dialogue/schema.py}{\texttt{dialogue/schema.py}} fixes the shape of a student’s reply. The same identifiers linked rooms to backgrounds, speakers to expressions and discoveries to evidence cards, so the integration pair could replace individual services and compare outputs while the rules stayed stable. Continuous integration validates the sample case and runs the rule tests on every pull request.
 
 \sub{Project record}
-The \texttt{main} branch holds \commitcount{} made between 18 November and 15 December 2026 by eight Git accounts; the art and audio pairs also handed over files through pull requests from their own branches. The team column of the \src{ITERATION_LOG.md}{iteration log} and the signatures in the \src{PROMPT_LOG.md}{prompt log} record which pair made each change. The \folder{baselines}{experiment archive} contains the saved outputs.
+Up to the reviewed version, the repository holds \commitcount{} made between 18 November and 15 December 2026 by eight Git accounts; the art and audio pairs also handed over files through pull requests from their own branches. The team column of the \src{ITERATION_LOG.md}{iteration log} and the signatures in the \src{PROMPT_LOG.md}{prompt log} record which pair made each change. The \folder{baselines}{experiment archive} contains the saved outputs.
 
 \textbf{Source code}\quad\href{\repo}{\sffamily github.com/101PHOENIX/genai-lms-project-group4}\par\textbf{Reviewed version}\quad\href{\repo/tree/\revision}{\texttt{main} at \texttt{\shortrev}}
 \idea{GROUP 4 DECLARATION}{We declare that this work has been done by the members of Group 4 listed above for the GenAI \& LMs course, and that it has not been submitted, in whole or in part, for evaluation in any other course.}
