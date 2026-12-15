@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using MysteryGame.Core;
+using MysteryGame.Core.Agents;
 using MysteryGame.Art;
 using MysteryGame.UI;
 using NUnit.Framework;
@@ -13,7 +14,7 @@ using UnityEngine.UI;
 
 namespace MysteryGame.Tests
 {
-    /// <summary>A low roll still gives the player enough points to inspect the crime scene.</summary>
+    /// <summary>Rolling a 1 skips just that round. The next playable roll must re-enable the controls.</summary>
     public class LowRollUiTests
     {
         private GameController _g;
@@ -27,12 +28,16 @@ namespace MysteryGame.Tests
             var mock = new MockGameMaster(42);
             _g.CaseGenerator = mock;
             _g.GameMaster = mock;
+            _g.Story = new OfflineStoryTeller(42);
+            _g.HostVoice = new OfflineHost(42);
+            _g.MusicDirector = new RuleMusicDirector();
+            _g.ReactionWriter = new OfflineReactions();
             _g.Images = new PlaceholderImageSource();
             _g.BackToTitle();
         }
 
         [UnityTest]
-        public IEnumerator A_low_roll_allows_the_player_to_inspect()
+        public IEnumerator Rolling_one_loses_the_round_then_the_player_can_inspect()
         {
             _g.DiceFactory = () => new ScriptedDice(1, 3, 3, 3, 3, 3, 3);
             _g.GoToCharacterSelect();
@@ -43,17 +48,24 @@ namespace MysteryGame.Tests
             var ui = Field<GameUI>(_g, "_ui");
             var screens = Field<System.Collections.IDictionary>(ui, "_screens");
             var screen = (InvestigationScreen)screens[GameScreen.Investigation];
-            Field<IntroVideo>(ui, "_intro").Stop(); // the intro (New Game) cannot play in batch mode: skip it like a player
+            Assert.IsFalse(Field<IntroVideo>(ui, "_intro").Playing);
             Assert.IsNotNull(screen);
             var roll = Field<Button>(screen, "_roll");
             var send = Field<Button>(screen, "_send");
             var input = Field<InputField>(screen, "_input");
 
-            yield return ClickRoll(roll);                       // 1: low roll, but still playable
-            Assert.AreEqual(2, _g.Session.ActionsLeft);
+            yield return ClickRoll(roll);
+            Assert.AreEqual(0, _g.Session.ActionsLeft);
             Assert.AreEqual(1, _g.Session.Round);
-
+            Assert.IsTrue(roll.interactable);
             input.text = "Inspect the room";
+            Assert.IsFalse(send.interactable);
+            StringAssert.Contains("Lost turn", Field<Text>(screen, "_status").text);
+
+            yield return ClickRoll(roll);
+            Assert.AreEqual(4, _g.Session.ActionsLeft);
+            Assert.AreEqual(2, _g.Session.Round);
+
             yield return null;
             Assert.IsTrue(input.interactable && input.gameObject.activeInHierarchy, "text box usable");
             Assert.IsTrue(send.interactable, "Act is enabled: " + _g.Validate(input.text, null, false, false));
@@ -75,6 +87,42 @@ namespace MysteryGame.Tests
                 yield return null;
                 Assert.IsTrue(send.interactable, "Act enabled for the dialogue: " + _g.Validate(input.text, here[0], false, false));
             }
+        }
+
+        [UnityTest]
+        public IEnumerator Ending_a_master_round_clears_the_skill_and_a_new_case_clears_the_draft()
+        {
+            _g.DiceFactory = () => new ScriptedDice(6, 2, 1);
+            _g.GoToCharacterSelect();
+            _g.ChooseDetective("borja");
+            yield return Until(() => !_g.Busy && _g.Session != null);
+            _g.BeginInvestigation();
+            var ui = Field<GameUI>(_g, "_ui");
+            var screens = Field<IDictionary>(ui, "_screens");
+            var screen = (InvestigationScreen)screens[GameScreen.Investigation];
+            var input = Field<InputField>(screen, "_input");
+            var own = Field<Toggle>(screen, "_ownSkill");
+            _g.RollDice();
+            Assert.IsTrue(own.interactable);
+            input.text = "Inspect the room";
+            own.isOn = true;
+            _g.EndRoundEarly();
+            _g.RollDice();
+            Assert.IsFalse(own.isOn || own.interactable);
+            Assert.IsTrue(Field<Button>(screen, "_send").interactable);
+            _g.EndRoundEarly();
+            for (int i = 2; i < CaseSession.RoundsPerCase; i++)
+                Assert.AreEqual(1, _g.RollDice());
+            Assert.IsTrue(_g.TrialPending);
+            Assert.IsFalse(_g.CanRoll);
+            Assert.IsTrue(Field<Button>(screen, "_toTrial").gameObject.activeInHierarchy);
+            StringAssert.DoesNotContain("Roll the dice", Field<Text>(screen, "_status").text);
+            _g.EnterTrial();
+            _g.Vote(_g.Session.Case.CorrectVote);
+            _g.ContinueAfterVerdict();
+            yield return Until(() => !_g.Busy && _g.Session?.Phase == CasePhase.Incident);
+            _g.BeginInvestigation();
+            Assert.IsEmpty(input.text);
         }
 
         private IEnumerator ClickRoll(Button roll)

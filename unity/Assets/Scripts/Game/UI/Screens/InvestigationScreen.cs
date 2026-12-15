@@ -38,6 +38,7 @@ namespace MysteryGame.UI
         private Button _send, _toTrial;
 
         private string _target; // null = inspect the room
+        private CaseSession _session;
         private readonly Dictionary<string, string> _shownMood = new Dictionary<string, string>();
         private string _minimapKey;
 
@@ -59,6 +60,12 @@ namespace MysteryGame.UI
             UIKit.Place(_status.rectTransform, 0, 0, 1, 1, 20, 0, 900, 0);
 
             _roll = UIKit.Button(bar.transform, "Roll the dice", RollDice, T.Body, T.Accent);
+            _roll.gameObject.AddComponent<UiTicker>().Tick = () =>
+            {
+                if (_endArmedAt < 0 || EndArmed) return;
+                _endArmedAt = -100f;
+                RefreshTopBar(G.Session);
+            };
             UIKit.Place(_roll.GetComponent<RectTransform>(), 1, 0, 1, 1, -290, 10, 20, 10);
             _cluesBtn = UIKit.Button(bar.transform, "CLUES", () => { _cluesMenu.Toggle(); _cluesSeen = G.FoundOrder.Count; RefreshTopBar(G.Session); }, T.Body);
             UIKit.Place(_cluesBtn.GetComponent<RectTransform>(), 1, 0, 1, 1, -520, 10, 300, 10);
@@ -120,6 +127,7 @@ namespace MysteryGame.UI
 
             _input = UIKit.Input(_actionPanel, "Type your action... e.g. \"Where were you last night?\"");
             _input.lineType = InputField.LineType.MultiLineSubmit;
+            _input.textComponent.horizontalOverflow = HorizontalWrapMode.Wrap;
             UIKit.Place(_input.GetComponent<RectTransform>(), 0, 0, 1, 1, 0, 92, 170, 48);
             _input.onValueChanged.AddListener(_ => UpdateCounter());
             _input.onSubmit.AddListener(_ => { if (_send.interactable) Submit(); });
@@ -148,6 +156,17 @@ namespace MysteryGame.UI
         {
             var s = G.Session;
             if (s == null) return;
+            if (_session != s)
+            {
+                _session = s;
+                _target = _minimapKey = null;
+                _cluesSeen = 0;
+                _shownMood.Clear();
+                _endArmedAt = _rolledAt = -100f;
+                _input.SetTextWithoutNotify("");
+                _ownSkill.SetIsOnWithoutNotify(false);
+                _askSkill.SetIsOnWithoutNotify(false);
+            }
             var here = G.NpcsHere();
             if (_target != null && !here.Contains(_target)) _target = null;
 
@@ -167,14 +186,17 @@ namespace MysteryGame.UI
         private void RefreshTopBar(CaseSession s)
         {
             if (s == null) return;
-            string roll = G.LastRoll.HasValue && s.Current.HasValue ? GameController.Describe(s.Current.Value) : "Roll the dice to start the round";
+            string roll = G.TrialPending ? "Investigation complete" :
+                G.LastRoll?.Tier == ActionTier.LostTurn ? "Lost turn. Roll for the next round." :
+                s.Current.HasValue ? GameController.Describe(s.Current.Value) : "Roll the dice to start the round";
+            _inspectBtn.interactable = !G.TrialPending;
             _status.text = $"<b>CASE {G.Run.CaseNumber}/{GameRun.TotalCases}</b>   Round {Mathf.Max(1, s.Round)}/{CaseSession.RoundsPerCase}" +
                            $"   Action points: <b>{s.ActionsLeft}</b>   <color=#9AA0B8>|</color>   <size=18>{roll}</size>";
             bool canRoll = G.CanRoll && !DiceRoller.Rolling;
             bool canEnd = G.CanEndRound && !DiceRoller.Rolling;
             _roll.interactable = canRoll || canEnd;
             UIKit.SetButtonText(_roll, G.TrialPending ? "Trial time" : canRoll ? (s.Round == 0 ? "⚄  Roll the dice" : "⚄  Next round") :
-                                       canEnd ? (EndArmed ? "Click again to end round" : "End round  ⏭") :
+                                       canEnd ? (EndArmed ? "Confirm end round" : "End round  ⏭") :
                                        G.LastRoll.HasValue ? $"Rolled {G.LastRoll.Value.Roll}" : "...");
 
             int found = G.FoundOrder.Count, fresh = found - _cluesSeen;
@@ -409,7 +431,10 @@ namespace MysteryGame.UI
             {
                 if (!G.LastRoll.HasValue) return "";
                 var a = G.LastRoll.Value;
-                string head = a.Roll == 1 ? "<color=#FFD166>LOW ROLL</color>" : a.Roll == 6 ? "<color=#FFD166>MASTER ROLL!</color>" : $"YOU ROLLED A {a.Roll}";
+                if (a.Tier == ActionTier.LostTurn)
+                    return "<color=#FF4D4D>YOU ROLLED A 1 - LOST TURN</color>\n<size=24>" +
+                        (G.TrialPending ? "Time for the class trial." : "Roll again for the next round.") + "</size>";
+                string head = a.Roll == 6 ? "<color=#FFD166>MASTER ROLL!</color>" : $"YOU ROLLED A {a.Roll}";
                 return $"{head}\n<size=24>{GameController.Describe(a)}</size>";
             }, landed: () => { _rolledAt = Time.unscaledTime; Refresh(); });
         }
@@ -424,11 +449,16 @@ namespace MysteryGame.UI
         {
             var s = G.Session;
             if (s == null) return;
+            bool enoughPoints = s.ActionsLeft >= DiceRules.SkillCost;
+            _ownSkill.interactable = enoughPoints && s.Current?.CanUseOwnSkill == true &&
+                G.Context.Character(G.Run.DetectiveId).HasSkill;
+            _askSkill.interactable = enoughPoints && s.Current?.CanAskNpcSkill == true &&
+                _target != null && s.Trust.WillUseSkill(_target);
+            if (!_ownSkill.interactable) _ownSkill.SetIsOnWithoutNotify(false);
+            if (!_askSkill.interactable) _askSkill.SetIsOnWithoutNotify(false);
             int cost = DiceRules.Cost(_target != null, _ownSkill.isOn, _askSkill.isOn);
             _targetLabel.text = (_target == null ? $"Inspecting: {G.Context.DisplayLocation(G.CurrentLocation)}" : $"Talking to: {G.Context.NameOf(_target)}") +
                                 $"  <color=#9AA0B8><size=18>({cost} AP)</size></color>";
-            _askSkill.interactable = _target != null;
-            if (_target == null) _askSkill.isOn = false;
 
             if (!s.Current.HasValue || s.ActionsLeft == 0)
             {
@@ -447,6 +477,8 @@ namespace MysteryGame.UI
 
         private async void Submit()
         {
+            var session = G.Session;
+            var target = _target;
             string text = _input.text;
             bool own = _ownSkill.isOn, ask = _askSkill.isOn;
             if (G.Validate(text, _target, own, ask) == null)
@@ -456,7 +488,8 @@ namespace MysteryGame.UI
             }
             bool done = await G.SubmitAction(text, _target, own, ask);
             // No answer from the Game Master: give the typed text back (unless the player already typed something new).
-            if (!done && G.Session != null && _input != null && string.IsNullOrEmpty(_input.text))
+            if (!done && session != null && G.Session == session && _target == target &&
+                _input != null && string.IsNullOrEmpty(_input.text))
             {
                 _input.text = text;
                 _ownSkill.isOn = own;

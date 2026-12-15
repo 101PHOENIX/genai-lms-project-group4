@@ -24,7 +24,7 @@ namespace MysteryGame.Core
 
     public static class DiceRules
     {
-        // Action point costs: talking is cheap so conversations can breathe; interacting with the world costs more.
+        // Talking and inspecting each cost one point. Skills cost three.
         public const int TalkCost = 1;
         public const int InspectCost = 1;
         public const int SkillCost = 3;
@@ -33,7 +33,7 @@ namespace MysteryGame.Core
         {
             switch (roll)
             {
-                case 1: return new RoundAllowance(1, ActionTier.Basic, 2, 15, false, false);
+                case 1: return new RoundAllowance(1, ActionTier.LostTurn, 0, 0, false, false);
                 case 2:
                 case 3: return new RoundAllowance(roll, ActionTier.Basic, roll + 1, 15, false, false);      // 3-4 AP
                 case 4:

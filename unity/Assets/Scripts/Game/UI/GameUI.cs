@@ -81,6 +81,7 @@ namespace MysteryGame.UI
             }
             // Detective picked: play the intro while the AI finishes the story/case and prefetches the images.
             if (_lastScreen == GameScreen.CharacterSelect && _g.Screen == GameScreen.Incident) _intro.PlayOnce();
+            if (_g.Screen != GameScreen.Incident && _intro.Playing) _intro.Stop();
             _lastScreen = _g.Screen;
             _wipe.transform.SetAsLastSibling();
             _toast.transform.SetAsLastSibling();
@@ -123,7 +124,7 @@ namespace MysteryGame.UI
                 cam.backgroundColor = T.Background;
             }
             // Without an AudioListener Unity plays no sound at all (music, effects, Animalese voices, intro video).
-            if (UnityEngine.Object.FindFirstObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
+            if (UnityEngine.Object.FindAnyObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
         }
     }
 

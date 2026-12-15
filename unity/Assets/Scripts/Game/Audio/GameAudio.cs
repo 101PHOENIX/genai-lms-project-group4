@@ -48,8 +48,10 @@ namespace MysteryGame.Audio
         private string _currentMusic;
         private Coroutine _fade;
         private bool _paused;
+        private bool _musicPending;
 
         public static GameAudio Instance { get; private set; }
+        public static bool Paused => Instance != null && Instance._paused;
 
         /// <summary>The track playing (or fading in) now; null = silence.</summary>
         public static string CurrentTrack => Instance == null ? null : Instance._currentMusic;
@@ -78,10 +80,21 @@ namespace MysteryGame.Audio
         /// <summary>Silence everything (e.g. while the intro video plays) and resume afterwards.</summary>
         public static void Pause(bool paused)
         {
-            if (Instance == null) return;
-            Instance._paused = paused;
-            foreach (var src in Instance._music) { if (paused) src.Pause(); else src.UnPause(); }
-            if (paused) Instance._sfx.Stop();
+            var audio = Instance;
+            if (audio == null || audio._paused == paused) return;
+            audio._paused = paused;
+            if (paused)
+            {
+                foreach (var src in audio._music) src.Pause();
+                audio._sfx.Stop();
+                Animalese.Stop();
+            }
+            else
+            {
+                // An asynchronous choice may have arrived while the video owned the audio.
+                if (audio._musicPending) audio.ApplyMusic();
+                foreach (var src in audio._music) src.UnPause();
+            }
         }
 
         public static void Play(Sfx sfx)
@@ -99,9 +112,16 @@ namespace MysteryGame.Audio
         {
             if (Instance == null || track == Instance._currentMusic) return;
             Instance._currentMusic = track;
-            var clip = track == null ? null : Instance.Load("Audio/Music/" + track);
-            bool loop = track != Victory && track != GameOver;
-            Instance.CrossfadeTo(clip, loop);
+            if (Instance._paused) Instance._musicPending = true;
+            else Instance.ApplyMusic();
+        }
+
+        private void ApplyMusic()
+        {
+            _musicPending = false;
+            var clip = _currentMusic == null ? null : Load("Audio/Music/" + _currentMusic);
+            if (_music[_active].clip == clip) return;
+            CrossfadeTo(clip, _currentMusic != Victory && _currentMusic != GameOver);
         }
 
         private AudioClip Load(string path)
@@ -116,22 +136,34 @@ namespace MysteryGame.Audio
 
         private void CrossfadeTo(AudioClip clip, bool loop)
         {
+            // A quick change can reverse a fade. Keep the audible source if a third track arrives.
+            if (_fade != null)
+            {
+                StopCoroutine(_fade);
+                _fade = null;
+                var previous = _music[1 - _active];
+                if (previous.clip != clip && previous.volume > _music[_active].volume)
+                    _active = 1 - _active;
+            }
             var from = _music[_active];
             _active = 1 - _active;
             var to = _music[_active];
 
-            to.Stop();
-            to.clip = clip;
-            to.loop = loop;
-            to.volume = 0f;
-            if (clip != null) to.Play();
+            if (to.clip != clip)
+            {
+                to.Stop();
+                to.clip = clip;
+                to.loop = loop;
+                to.volume = 0f;
+                if (clip != null) to.Play();
+            }
 
-            if (_fade != null) StopCoroutine(_fade);
             if (!isActiveAndEnabled)
             {
                 from.Stop();
+                from.clip = null;
                 from.volume = 0f;
-                to.volume = MusicVolume;
+                to.volume = clip == null ? 0f : MusicVolume;
                 return;
             }
             _fade = StartCoroutine(Fade(from, to));
@@ -139,18 +171,20 @@ namespace MysteryGame.Audio
 
         private IEnumerator Fade(AudioSource from, AudioSource to)
         {
-            float startFrom = from.volume, t = 0f;
+            float startFrom = from.volume, startTo = to.volume, t = 0f;
+            float target = to.clip == null ? 0f : MusicVolume;
             while (t < FadeSeconds)
             {
                 t += Time.unscaledDeltaTime;
                 float k = Mathf.Clamp01(t / FadeSeconds);
                 from.volume = Mathf.Lerp(startFrom, 0f, k);
-                to.volume = Mathf.Lerp(0f, MusicVolume, k);
+                to.volume = Mathf.Lerp(startTo, target, k);
                 yield return null;
             }
             from.Stop();
+            from.clip = null;
             from.volume = 0f;
-            to.volume = MusicVolume;
+            to.volume = target;
             _fade = null;
         }
     }

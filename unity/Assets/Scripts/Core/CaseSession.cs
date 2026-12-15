@@ -43,7 +43,7 @@ namespace MysteryGame.Core
             Round = 0;
         }
 
-        /// <summary>Roll the d6 for the next round. Every roll grants at least two action points.</summary>
+        /// <summary>Roll the d6 for the next round. A 1 immediately ends that round.</summary>
         public RoundAllowance RollForRound()
         {
             if (Phase != CasePhase.Investigation) throw new InvalidOperationException("Not investigating");
