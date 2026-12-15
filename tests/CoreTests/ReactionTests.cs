@@ -161,7 +161,7 @@ namespace CoreTests
                 Host = Repo.Read("narrative/host_system_prompt.md"),
                 Reactions = Repo.Read("narrative/reaction_system_prompt.md"),
             };
-            var online = AgentFactory.Build(new LlmSettings { provider = "groq", api_key = "gsk" }, new FakeHttp(), new StjCodec(), _ => null, prompts);
+            var online = AgentFactory.Build(new LlmSettings { provider = "ollama", base_url = "http://localhost:11434/v1", model = "llama3" }, new FakeHttp(), new StjCodec(), _ => null, prompts);
             Assert.IsType<ReactionAgent>(online.Reactions);
             var offline = AgentFactory.Build(new LlmSettings { provider = "offline" }, new FakeHttp(), new StjCodec(), _ => null, prompts);
             Assert.IsType<OfflineReactions>(offline.Reactions);
