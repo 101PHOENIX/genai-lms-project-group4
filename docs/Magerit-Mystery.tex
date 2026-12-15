@@ -410,7 +410,7 @@ Most of the code was written with Claude Code: 106 prompts in 11 sessions betwee
 
 \quoteinput{CLAUDE CODE \quad / \quad 18 NOV, 25 NOV, 2 DEC}{“With the pdf document, create a plan for 2/3 weeks with baselines, improvements, kpis and start making progress based on that.”\par\vspace{3pt}
 “A falta de la infraestructura, que es algo que te vamos a poner con placeholders, quiero que programes con Unity las interacciones, la interfaz del videojuego base… Considera la idea, no cómo queda al final.”\par\vspace{3pt}
-“Haz lo que consideres, pero que tarde poco. Crees que merece la pena meter un video introductorio mientras carga la partida?”}
+“haz lo que consideres, pero que tarde poco. Crees que merece la pena meter un video introductorio mientras carga la partida”}
 
 The third prompt started the latency plan of chapter~\chapref{creativity}: the story arc is written during character selection and the first case while the intro plays. The Codex review (“revisa bugfixes del videojuego, UI y música”) ran the 202 tests and found music and voices playing over the intro, the previous case’s clues reaching the music agent and skill toggles carried into the next round. It also put back the lost turn on a 1.
 
@@ -566,7 +566,7 @@ These are writing targets. Unity can accept four or five key clues without a cou
 
 \emphkey{03 \enspace Retry or switch.}\enspace A clean case can start immediately. Otherwise the generator can try once more with the errors. Unity retains the candidate with the fewest nonfatal issues if one is playable. If neither candidate is usable, a local template supplies the case.
 
-\quoteinput{RETRY INSTRUCTION \quad / \quad AFTER THE VALIDATOR’S ERROR LIST}{“Your previous answer was: \{output\}. It has these problems: – \{validator error 1\} – \{validator error 2\} … Return the corrected full JSON object only.”}
+\quoteinput{RETRY INSTRUCTION \quad / \quad AFTER THE VALIDATOR’S ERROR LIST}{“Your previous answer was: \{output\} It has these problems: - \{validator error 1\} - \{validator error 2\} … Return the corrected full JSON object only.”}
 
 \sub{What a valid file cannot tell us}
 A clue can carry the right internal identifier yet sound unconvincing to a reader. The design audit estimates how quickly evidence can be collected and flags overlaps. A person still has to judge whether the clues justify the conclusion.
@@ -633,7 +633,7 @@ Room prompts specify thick outlines, cel shading and distinctive furniture. Each
 
 \template{BACKGROUND \quad / \quad REUSABLE ROOM TEMPLATE}{2.5D stylized anime visual novel background illustration of a locked boarding school \slot{ROOM NAME}, bold black ink outlines, sharp cel shading with subtle halftone dot texture, vibrant high-contrast colors, mysterious atmosphere. \slot{MAIN FURNITURE AND PROPS OF THE ROOM}, heavy steel plates bolted over the windows, dramatic artificial lighting and deep shadows. Wide-angle eye-level perspective, empty room with open floor space in the foreground for character sprites, no people, no characters, no text, no watermark.}
 
-\template{LIVE IMAGE \quad / \quad RULES THE CASE WRITER MUST FOLLOW}{\texttt{crime\_scene\_prompt}: describes only the victim’s pose and the scene … Exactly ONE body: never a second person, body or figure in the scene. Show the WHOLE body from head to feet in a natural pose, with two arms and two legs clearly separated. \enspace/\enspace If a clue shows an initial, the letter MUST be the first letter of the name of the character the clue \texttt{points\_to} … and that clue’s \texttt{image\_prompt} MUST say exactly which letter is drawn.}
+\template{LIVE IMAGE \quad / \quad RULES THE CASE WRITER MUST FOLLOW}{\texttt{crime\_scene\_prompt}: describes only the victim’s pose and the scene … Exactly ONE body: never a second person, body or figure in the scene. Show the WHOLE body from head to feet in a natural pose, with two arms and two legs clearly separated. \enspace/\enspace If a clue shows an initial, the letter MUST be the first letter of the name of the character the clue \texttt{points\_to} … AND that clue’s \texttt{image\_prompt} MUST say exactly which letter is drawn.}
 
 The style block grew out of the base templates written by pair 5 before the art pair started (P-016). The slots are the only creative input. Style words that image models drift on (outline weight, shading, halftone, lighting) are repeated word for word in every request. The negative tail (“no text, no labels, no watermark”) is shared by portraits, rooms and live evidence, so a clue photo generated during play sits naturally beside the hand-made art.
 \refs{\src{PROMPT_LOG.md}{P-004 and P-011}\sep\promptfile{master}{Image rules in the case prompt}\sep\src{unity/Assets/Scripts/Net/LiveImageQueue.cs}{Live style prefix}\sep\core{CaseValidator}{Banned image words}}
@@ -647,7 +647,9 @@ The style block grew out of the base templates written by pair 5 before the art 
 \sub{Illustrations that can arrive late}
 The image queue requests the scene first and then the key clues. The scene combines the student’s appearance, the location and a description of the incident. A clue uses a close-up composition. The fixed style, framing and exclusion of labels keep the images readable beside the text.
 
-\quoteinput{EVIDENCE IMAGE \quad / \quad STYLE PREFIX AND SAMPLE SUBJECT}{“2D stylized anime visual novel evidence photo, bold black ink outlines, sharp cel shading with subtle halftone dot texture, high-contrast lighting. Close-up top-down view of a brass dormitory key with a numbered paper tag, dramatic spotlight from above, mysterious atmosphere. Square composition, no text, no labels, no watermark.”}
+\quoteinput{EVIDENCE IMAGE \quad / \quad TEST PROMPT FOR THE KEY ABOVE}{“2D stylized anime visual novel evidence photo, bold black ink outlines, sharp cel shading with subtle halftone dot texture, high-contrast lighting. Close-up top-down view of a brass dormitory key with a numbered paper tag, dramatic spotlight from above, mysterious atmosphere. Square composition, no text, no labels, no watermark.”}
+
+In the game the same prefix is followed by the clue’s own \texttt{image\_prompt} from the case file, a short reference-style clause and “, no text, no labels, no watermark”.
 
 The only live image service in this build is Cloudflare Workers AI. After the case is ready, Unity waits up to ten seconds for the scene image. It can show local art and replace it later. The clue description stays available whichever picture appears.
 
@@ -678,7 +680,7 @@ Pair 3 made the tracks with ACE-Step 1.5 (chapter~\chapref{audio}): five loops f
 \sub{What the agent sees and when it is asked}
 Unity asks the agent again whenever the gameplay changes: a new screen (incident, investigation, trial), every roll of the die, a key clue found and a suspect turning hostile. Each request carries the case number, the round and rounds left, the clues and key clues found, the lowest trust score, the last event, the current track and the list of tracks allowed on that screen.
 
-\quoteinput{MUSIC AGENT \quad / \quad EXACT PROMPT EXCERPT}{“Follow the drama of the moment, not just the screen. Tension rises with fewer \texttt{rounds\_left}, more key clues, hostile suspects and later cases. Avoid switching for no reason: keep \texttt{current\_track} unless the mood clearly changed.”\par\vspace{3pt}Output: \texttt{\{"track": "<one of allowed>", "reason": "<max 12 words>"\}}}
+\quoteinput{MUSIC AGENT \quad / \quad EXACT PROMPT EXCERPT}{“Follow the drama of the moment, not just the screen. Tension rises with fewer \texttt{rounds\_left}, more key clues, hostile suspects and later cases. Avoid switching for no reason: keep \texttt{current\_track} unless the mood clearly changed (switches restart the music).”\par\vspace{3pt}“Return ONLY: \texttt{\{"track": "<one of allowed>", "reason": "<max 12 words>"\}}”}
 
 \sub{The rules play first, the agent refines}
 A local model can take up to 15 seconds, so a rule table starts a track as soon as the screen changes. When the agent answers, Unity checks that the track is allowed and that the player is still on the same screen, then crossfades to it. A late, invalid or missing answer leaves the rule’s choice playing. This is how a roll of 1 in round 2 with a hostile suspect can cut to the dark discovery theme, where the rules alone would have kept the investigation loop.
@@ -740,7 +742,7 @@ Nine more runs, 27 candidates, trying mood, timbre and negative constraints & Hu
 \end{tabularx}\par}
 
 \sub{Audio Studio, the review tool}
-Claude Code wrote a local Streamlit app from another Gemini-drafted prompt. The prompt gave the branch and the existing scripts first, four functional blocks, a closed list of rejection reasons (Vocals, Random notes, Style mismatch, Bad loop, Odd volume) so the log could count them, and the order “inspect the repository, explain the structure, and implement only when I confirm”. The app prints Colab cells for a run, imports the takes, scores each one from 0 to 100 (silence, clipping, loudness, loop seam), plays them with a loop button, and on approval copies the winner into Unity and writes the provenance file, the iteration log and the audio inventory.
+Claude Code wrote a local Streamlit app from another Gemini-drafted prompt. The prompt gave the branch and the existing scripts first, four functional blocks, a closed list of rejection reasons (Vocals, Random notes, Style mismatch, Bad loop, Odd volume) so the log could count them, and the order to “first inspect the repository files… explain the structure and libraries before writing code… when I confirm, implement it and test it”. The app prints Colab cells for a run, imports the takes, scores each one from 0 to 100 (silence, clipping, loudness, loop seam), plays them with a loop button, and on approval copies the winner into Unity and writes the provenance file, the iteration log and the audio inventory.
 
 {\smalltab
 \begin{tabularx}{\linewidth}{@{}L{48mm}Y Y@{}}
