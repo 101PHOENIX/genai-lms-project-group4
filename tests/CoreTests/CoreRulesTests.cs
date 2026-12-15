@@ -289,7 +289,7 @@ namespace CoreTests
             c.case_type = "suicide"; c.killer = null;
             var s = new CaseSession(c, "borja", Alive, new ScriptedDice(1));
             s.BeginInvestigation();
-            for (int r = 0; r < 7; r++) s.RollForRound();
+            for (int r = 0; r < 7; r++) { s.RollForRound(); s.EndRoundEarly(); } // every roll now grants actions
             Assert.True(s.Vote(CaseFile.SuicideVote));
             Assert.Equal(new[] { "mario" }, s.Eliminated().ToArray());
         }

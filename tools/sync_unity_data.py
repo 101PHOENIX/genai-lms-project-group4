@@ -8,6 +8,7 @@ narrative/action_system_prompt.md    -> Resources/Data/action_system_prompt.txt
 narrative/plot_system_prompt.md      -> Resources/Data/plot_system_prompt.txt     (plot agent: arc + ending)
 narrative/host_system_prompt.md      -> Resources/Data/host_system_prompt.txt     (host agent: Host lines + trial)
 narrative/music_system_prompt.md     -> Resources/Data/music_system_prompt.txt    (music agent)
+narrative/reaction_system_prompt.md  -> Resources/Data/reaction_system_prompt.txt (event reactions)
 
 Run it after every prompt/context change. tests/CoreTests fails if the copies are out of date.
 """
@@ -25,6 +26,7 @@ FILES = {
     "narrative/plot_system_prompt.md": "plot_system_prompt.txt",
     "narrative/host_system_prompt.md": "host_system_prompt.txt",
     "narrative/music_system_prompt.md": "music_system_prompt.txt",
+    "narrative/reaction_system_prompt.md": "reaction_system_prompt.txt",
 }
 
 if __name__ == "__main__":

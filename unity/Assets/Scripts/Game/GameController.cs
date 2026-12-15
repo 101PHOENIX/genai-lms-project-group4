@@ -45,6 +45,8 @@ namespace MysteryGame
         [SerializeField] private string hostPromptResource = "Data/host_system_prompt";
         [Tooltip("Music agent (copy of narrative/music_system_prompt.md)")]
         [SerializeField] private string musicPromptResource = "Data/music_system_prompt";
+        [Tooltip("Event reactions (copy of narrative/reaction_system_prompt.md); uses the host agent's model")]
+        [SerializeField] private string reactionPromptResource = "Data/reaction_system_prompt";
 
         [Header("Game Master")]
         [Tooltip("Off = every agent offline (scripted). On = local Ollama from llm_config.json, with the offline version as automatic fallback.")]
@@ -59,6 +61,8 @@ namespace MysteryGame
         [SerializeField] private bool useLiveImages = true;
         [Tooltip("Animal Crossing-style gibberish voices for every dialogue line (synthesised, no model or network)")]
         [SerializeField] private bool animaleseVoices = true;
+        [Tooltip("Characters react on their own to events (body found, evidence in their room, trust +2/-2, accusation, verdict)")]
+        [SerializeField] private bool eventReactions = true;
 
         // ---- infrastructure (swap these for the real LLM / image clients)
         public ICaseGenerator CaseGenerator { get; set; }
@@ -71,6 +75,8 @@ namespace MysteryGame
         public IHostVoice HostVoice { get; set; }
         /// <summary>Music agent: picks the loop; RuleMusicDirector = fixed rules.</summary>
         public IMusicDirector MusicDirector { get; set; }
+        /// <summary>Event reactions: bakes each case's reaction bank (LLM, or offline lines).</summary>
+        public IReactionWriter ReactionWriter { get; set; } = new OfflineReactions();
         /// <summary>Shown on the title screen: one line per agent with its provider/model.</summary>
         public string GameMasterLabel { get; set; } = "Offline (scripted)";
 
@@ -96,6 +102,11 @@ namespace MysteryGame
         public string EndingText { get; private set; }
         /// <summary>Why the music agent picked the current loop (debug overlay / logs).</summary>
         public string MusicReason { get; private set; }
+        /// <summary>This case's reaction lines (offline until the model's lines arrive). Null with reactions off.</summary>
+        public ReactionBank Reactions { get; private set; }
+        /// <summary>What the characters say about the last vote (verdict screen), speaker first.</summary>
+        public List<LogEntry> VerdictReactions { get; } = new List<LogEntry>();
+        private readonly HashSet<string> _reacted = new HashSet<string>(); // "event:key" already shown this case
 
         /// <summary>Something changed: the UI redraws the current screen.</summary>
         public event Action Changed;
@@ -159,6 +170,7 @@ namespace MysteryGame
                 Plot = Prompt(plotPromptResource),
                 Host = Prompt(hostPromptResource),
                 Music = Prompt(musicPromptResource),
+                Reactions = eventReactions ? Prompt(reactionPromptResource) : null,
             };
             var settings = LlmBootstrap.LoadSettings(out string source);
             var agents = LlmBootstrap.CreateAgents(settings, prompts, offline, seed == 0 ? (int?)null : seed);
@@ -170,6 +182,7 @@ namespace MysteryGame
             Story = agents.Story;
             HostVoice = agents.Host;
             MusicDirector = agents.Music;
+            ReactionWriter = agents.Reactions ?? new OfflineReactions();
             GameMasterLabel = agents.Summary().Replace(" | ", "\n");
             Debug.Log($"[LLM] Agents: {agents.Summary()} (config: {source})");
             _agents = agents;
@@ -262,6 +275,7 @@ namespace MysteryGame
                 run.StartCase(caseFile, DiceFactory());
                 if (CaseGenerator is LlmGameMaster llm) Debug.Log("[LLM] case " + run.CaseNumber + ":\n" + llm.LastCaseReport);
                 Images.Prefetch(caseFile, run.ContextForCurrentCase(), _rng.Next());
+                PrepareReactions(caseFile, run, epoch);
                 // Show the generated crime scene (FLUX.2 klein 4B first) rather than the composite photo, but never
                 // keep the player waiting too long: past crimeSceneWaitSeconds the fallback shows and the real one swaps in later.
                 SetLoading("Drawing the crime scene...", 0.70f, 1f, 7f);
@@ -306,6 +320,10 @@ namespace MysteryGame
             ShuffleNpcs();
             GameAudio.Play(Sfx.Door);
             SetScreen(GameScreen.Investigation);
+            // Everyone reacts to the body (liars are uneasy, the rest shocked), then the Host opens the investigation.
+            foreach (var kv in Reactions?.All(ReactionEvents.BodyDiscovered) ?? Enumerable.Empty<KeyValuePair<string, ReactionLine>>())
+                React(ReactionEvents.BodyDiscovered, kv.Key);
+            RaiseChanged();
             HostSay(HostEvent.InvestigationStart);
         }
 
@@ -473,6 +491,14 @@ namespace MysteryGame
             if (free) AddLog(ActionResult.Narrator, "(No action points spent: nobody will just tell you who did it.)");
             if (targetNpc != null && res.trust_change != 0)
                 AddLog(ActionResult.Narrator, $"{Context.NameOf(targetNpc)}'s trust {(res.trust_change > 0 ? "rises" : "drops")} ({session.Trust.Get(targetNpc):+0;-0;0}).");
+            // Reactions: the owner of the room where key evidence turned up, and trust reaching +2 / -2.
+            foreach (var id in revealed) React(ReactionEvents.KeyClueFound, id);
+            if (targetNpc != null && res.trust_change != 0)
+            {
+                int t = session.Trust.Get(targetNpc);
+                if (t >= TrustTracker.Max) React(ReactionEvents.TrustWarm, targetNpc);
+                else if (t <= TrustTracker.Min) React(ReactionEvents.TrustCold, targetNpc);
+            }
             FoundOrder.AddRange(revealed);
             Busy = false;
 
@@ -562,6 +588,7 @@ namespace MysteryGame
             LastVerdictCorrect = Run.ResolveTrial(accusedId);
             GameAudio.Play(LastVerdictCorrect == true ? Sfx.VerdictCorrect : Sfx.VerdictWrong);
             VerdictHostLine = null;
+            CollectVerdictReactions(LastJudgedCase, accusedId, LastVerdictCorrect == true);
             SetScreen(GameScreen.Verdict);
             HostReactToVerdict(LastVerdictCorrect == true);
         }
@@ -736,6 +763,82 @@ namespace MysteryGame
             MusicReason = choice.reason;
             Debug.Log($"[Music agent] {choice.track}: {choice.reason}");
             GameAudio.Music(choice.track);
+        }
+
+        // ================================================================== event reactions
+
+        /// <summary>Offline lines at once; the model's lines replace them event by event as they are baked.</summary>
+        private void PrepareReactions(CaseFile caseFile, GameRun run, int epoch)
+        {
+            _reacted.Clear();
+            VerdictReactions.Clear();
+            if (!eventReactions) { Reactions = null; return; }
+            var ctx = run.ContextForCurrentCase();
+            List<ReactionRequest> requests;
+            try { requests = Core.Reactions.BuildRequests(caseFile, ctx, run.DetectiveId); }
+            catch (Exception e) { Debug.LogException(e); Reactions = null; return; }
+            var bank = Core.Reactions.Offline(requests, ctx, caseFile);
+            Reactions = bank;
+            if (ReactionWriter is OfflineReactions) return;
+            BakeReactions(requests, ctx, caseFile, bank, epoch);
+        }
+
+        private async void BakeReactions(List<ReactionRequest> requests, GameContext ctx, CaseFile caseFile, ReactionBank bank, int epoch)
+        {
+            try
+            {
+                // Each event goes live as soon as it is checked (the body reactions are needed first).
+                await ReactionWriter.Bake(requests, ctx, caseFile, (req, lines) => { if (epoch == _epoch) bank.Put(req, lines); });
+                if (ReactionWriter is ReactionAgent a)
+                    Debug.Log($"[Reactions] case {caseFile.case_number}: {a.LastTotal} lines, {a.LastFallbacks} fell back" +
+                              (a.LastViolations.Count > 0 ? ":\n  " + string.Join("\n  ", a.LastViolations) : ""));
+            }
+            catch (Exception e) { Debug.LogException(e); } // the offline lines stay
+        }
+
+        /// <summary>Shows one reaction in the dialogue log, once per case. Returns false if there is none.</summary>
+        private bool React(string evt, string key)
+        {
+            var r = Reactions?.Get(evt, key);
+            if (r == null || !_reacted.Add(evt + ":" + key)) return false;
+            if (Run == null || !Run.Suspects.Contains(r.Character)) return false;
+            AddLog(r.Character, r.Line, r.Emotion);
+            return true;
+        }
+
+        /// <summary>The accused's reaction when the Detective points at them in front of the group (vote confirmation).</summary>
+        public ReactionLine AccusedReaction(string accusedId)
+        {
+            var r = Reactions?.Get(ReactionEvents.Accused, accusedId);
+            if (r != null) Animalese.Speak(r.Character, r.Line);
+            return r;
+        }
+
+        private void CollectVerdictReactions(CaseFile c, string voted, bool correct)
+        {
+            VerdictReactions.Clear();
+            if (Reactions == null || c == null) return;
+            void Add(string evt, string id)
+            {
+                var r = Reactions.Get(evt, id);
+                if (r != null && VerdictReactions.All(e => e.Speaker != r.Character))
+                    VerdictReactions.Add(new LogEntry { Speaker = r.Character, Text = r.Line, Expression = r.Emotion });
+            }
+            if (correct)
+            {
+                // The culprit is exposed, then a couple of the others (the accomplice keeps quiet).
+                if (!string.IsNullOrEmpty(c.killer)) Add(ReactionEvents.VerdictCorrect, c.killer);
+                foreach (var kv in Reactions.All(ReactionEvents.VerdictCorrect)
+                             .Where(kv => kv.Key != c.killer && kv.Key != c.accomplice).Take(c.IsSuicide ? 3 : 2))
+                    Add(ReactionEvents.VerdictCorrect, kv.Key);
+            }
+            else
+            {
+                // The one wrongly voted for (unless the vote was "suicide"), then the culprit who got away with it.
+                if (voted != CaseFile.SuicideVote) Add(ReactionEvents.VerdictWrong, voted);
+                if (!string.IsNullOrEmpty(c.killer)) Add(ReactionEvents.VerdictWrong, c.killer);
+            }
+            if (VerdictReactions.Count > 0) Animalese.Speak(VerdictReactions[0].Speaker, VerdictReactions[0].Text);
         }
 
         // ================================================================== helpers

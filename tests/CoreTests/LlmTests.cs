@@ -98,6 +98,7 @@ namespace CoreTests
         [InlineData("narrative/plot_system_prompt.md", "unity/Assets/Resources/Data/plot_system_prompt.txt")]
         [InlineData("narrative/host_system_prompt.md", "unity/Assets/Resources/Data/host_system_prompt.txt")]
         [InlineData("narrative/music_system_prompt.md", "unity/Assets/Resources/Data/music_system_prompt.txt")]
+        [InlineData("narrative/reaction_system_prompt.md", "unity/Assets/Resources/Data/reaction_system_prompt.txt")]
         public void Unity_copy_matches_narrative_source(string source, string copy) =>
             Assert.True(Repo.Read(source) == Repo.Read(copy), $"{copy} is out of date: run python tools/sync_unity_data.py");
 

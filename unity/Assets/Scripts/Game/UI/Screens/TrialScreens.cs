@@ -142,9 +142,18 @@ namespace MysteryGame.UI
         private void Confirm(string accused)
         {
             string who = accused == CaseFile.SuicideVote ? "that it was suicide" : G.Context.NameOf(accused);
-            var box = UIKit.Modal(Canvas.transform, new Vector2(700, 260));
+            // Pointing at someone in front of the group: the accused defends themselves (event reaction).
+            var said = accused == CaseFile.SuicideVote ? null : G.AccusedReaction(accused);
+            var box = UIKit.Modal(Canvas.transform, new Vector2(760, said != null ? 400 : 260));
+            if (said != null)
+            {
+                var face = Widgets.Portrait(box, G.Context, said.Character, said.Emotion);
+                UIKit.Place(face.rectTransform, 0, 1, 0, 1, 20, -150, -140, 20);
+                var line = UIKit.Label(box, $"<color=#FFD166><b>{G.Context.NameOf(said.Character)}</b></color>: \"{said.Line}\"", T.Small);
+                UIKit.Place(line.rectTransform, 0, 1, 1, 1, 150, -150, 20, 20);
+            }
             var q = UIKit.Label(box, $"Vote for {who}?\nA wrong vote ends the game.", T.Body, TextAnchor.MiddleCenter);
-            UIKit.Place(q.rectTransform, 0, 0.4f, 1, 1, 20, 0, 20, 20);
+            UIKit.Place(q.rectTransform, 0, 0.4f, 1, said != null ? 0.6f : 1, 20, 0, 20, said != null ? 0 : 20);
             var yes = UIKit.Button(box, "Vote", () => { Object.Destroy(box.parent.gameObject); G.Vote(accused); }, T.Body, T.Accent);
             UIKit.Place(yes.GetComponent<RectTransform>(), 0.52f, 0, 0.95f, 0.35f, 0, 20, 0, 0);
             var no = UIKit.Button(box, "Cancel", () => Object.Destroy(box.parent.gameObject));
@@ -155,6 +164,7 @@ namespace MysteryGame.UI
     public sealed class VerdictScreen : ScreenView
     {
         private Text _headline, _host, _body;
+        private RectTransform _reactions;
         private Button _next;
 
         protected override void Build()
@@ -164,6 +174,9 @@ namespace MysteryGame.UI
             UIKit.VStack(col, 24).childAlignment = TextAnchor.MiddleCenter;
             _headline = UIKit.Label(col, "", T.Huge, TextAnchor.MiddleCenter, style: FontStyle.Bold);
             _host = UIKit.Label(col, "", T.Body, TextAnchor.MiddleCenter, T.Accent);
+            // What the characters say about the vote: portrait + line, side by side.
+            _reactions = UIKit.Rect("Reactions", col);
+            UIKit.HStack(_reactions, 16).childAlignment = TextAnchor.MiddleCenter;
             _body = UIKit.Label(col, "", T.Body, TextAnchor.MiddleCenter);
             _next = UIKit.Button(col, "", () => G.ContinueAfterVerdict(), T.Title, T.Accent);
             UIKit.Size(_next, 80);
@@ -177,6 +190,22 @@ namespace MysteryGame.UI
             _headline.text = ok ? "CORRECT!" : "WRONG VOTE...";
             _headline.color = ok ? T.Ok : T.Danger;
             _host.text = string.IsNullOrEmpty(G.VerdictHostLine) ? "" : $"<b>HOST:</b> \"{G.VerdictHostLine}\"";
+
+            UIKit.Clear(_reactions);
+            UIKit.Size(_reactions, G.VerdictReactions.Count > 0 ? 130 : 0);
+            foreach (var r in G.VerdictReactions)
+            {
+                var card = UIKit.Rect("Reaction " + r.Speaker, _reactions);
+                UIKit.Size(card, 130, 420);
+                var face = Widgets.Portrait(card, G.Context, r.Speaker, r.Expression);
+                UIKit.Place(face.rectTransform, 0, 0, 0, 1, 0, 0, -110, 0);
+                var line = UIKit.Label(card, $"<color=#FFD166><b>{G.Context.NameOf(r.Speaker)}</b></color>: \"{r.Text}\"", T.Small);
+                UIKit.Place(line.rectTransform, 0, 0, 1, 1, 118, 0, 4, 0);
+                line.resizeTextForBestFit = true;
+                line.resizeTextMinSize = 12;
+                line.resizeTextMaxSize = T.Small;
+                line.verticalOverflow = VerticalWrapMode.Truncate;
+            }
 
             string culprit = c.IsSuicide ? $"Nobody. {G.Context.NameOf(c.victim)} took their own life." : $"The killer was {G.Context.NameOf(c.killer)}.";
             string accomplice = string.IsNullOrEmpty(c.accomplice) ? "" : $"\n{G.Context.NameOf(c.accomplice)} was the accomplice (and walks free).";
