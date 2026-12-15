@@ -7,7 +7,8 @@
 * every character is put at the same scale and height: the eyes of the neutral pose land on the same line and
   characters drawn noticeably smaller (eye spacing) are enlarged; one transform per character, so all four
   expressions still line up when the UI swaps them. The waist-up cut stays at the bottom edge.
-* output: 900x1200 RGBA -> unity/Assets/Resources/Characters/<id>_<expression>.png
+* output: 900x1200 RGBA -> unity/Assets/Resources/Characters/<id>_<expression>.png, then tools/fix_sprites.py
+  (Pablo rebuilt with his arms, transparent margins against edge streaks).
   Marco's big starfish is then shrunk with an image edit (flux-2-klein) and composited back over the head only.
 Needs Pillow and numpy.
 """
@@ -76,6 +77,10 @@ def main() -> None:
         n += 1
         print(f"{f.parent.name}/{f.name} -> {out.name}  scale={transform(cid)[0]:.2f}")
     print(n, "sprites")
+    # Pablo's arms are cut in this set: rebuild him from the full drawings, then give every sprite a
+    # transparent margin (the 6-pixel fade above was not enough once Unity's mipmaps blur the edge).
+    import fix_sprites
+    fix_sprites.main()
 
 
 if __name__ == "__main__":

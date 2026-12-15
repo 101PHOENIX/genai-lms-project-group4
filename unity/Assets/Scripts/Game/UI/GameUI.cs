@@ -153,7 +153,9 @@ namespace MysteryGame.UI
         {
             var tex = GameArt.Character(id, expression);
             var img = UIKit.Picture(parent, tex != null ? tex : GameArt.Solid(id), "Portrait " + id);
-            TextureFit.Add(img, cover: false);
+            // Sized as a 3:4 sprite: art wider than that (Pablo's arms, the transparent margins)
+            // spills sideways instead of making the character shorter.
+            TextureFit.Add(img, cover: false).RefAspect = 0.75f;
             if (tex == null)
             {
                 var label = UIKit.Label(img.transform, ctx.NameOf(id) + "\n<size=14>" + expression + "</size>", T.Body, TextAnchor.MiddleCenter);
@@ -282,6 +284,12 @@ namespace MysteryGame.UI
     public sealed class TextureFit : MonoBehaviour
     {
         public bool Cover = true;
+        /// <summary>
+        /// Portraits: size the art as if it had this width/height ratio and let a wider texture
+        /// overflow the rect sideways (the rect is widened, centred). 0 = plain contain/cover.
+        /// </summary>
+        public float RefAspect;
+        private float _extra; // pixels added on each side of the rect
         private RawImage _img;
         private Texture _lastTex;
         private Vector2 _lastSize;
@@ -298,8 +306,22 @@ namespace MysteryGame.UI
         private void LateUpdate()
         {
             var tex = _img.texture;
-            var size = _img.rectTransform.rect.size;
+            var rt = _img.rectTransform;
+            var size = rt.rect.size;
             if (tex == _lastTex && size == _lastSize) return;
+            if (RefAspect > 0 && !Cover && tex != null && tex.width > 4 && tex.height > 4)
+            {
+                float baseW = size.x - 2 * _extra;
+                float h = Mathf.Min(size.y, baseW / RefAspect);
+                float extra = Mathf.Max(0, (h * tex.width / tex.height - baseW) / 2);
+                if (Mathf.Abs(extra - _extra) > 0.5f)
+                {
+                    rt.offsetMin -= new Vector2(extra - _extra, 0);
+                    rt.offsetMax += new Vector2(extra - _extra, 0);
+                    _extra = extra;
+                    size = rt.rect.size;
+                }
+            }
             _lastTex = tex;
             _lastSize = size;
             _img.uvRect = Uv(tex, size, Cover);

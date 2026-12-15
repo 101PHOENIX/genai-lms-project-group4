@@ -177,6 +177,7 @@ namespace MysteryGame.Core
             var skillOwners = ctx.characters.Where(ch => ctx.alive.Contains(ch.id) && ch.id != c.victim && ch.HasSkill
                                                         && ch.id != c.killer && ch.id != c.accomplice).ToList();
             int locked = 0;
+            var ownerRoom = new Dictionary<string, string>(); // skill owner -> room of the clue they open
             foreach (var k in c.key_clues)
             {
                 k.id = UniqueId(k.id, "k");
@@ -189,12 +190,16 @@ namespace MysteryGame.Core
                 if (!Empty(k.requires_skill))
                 {
                     var owner = skillOwners.FirstOrDefault(ch => Fold(ch.skill) == Fold(k.requires_skill));
-                    if (owner == null || locked >= 2)
+                    // The owner waits in the room of their locked clue for the whole case, so they cannot open a
+                    // second one somewhere else.
+                    bool elsewhere = owner != null && ownerRoom.TryGetValue(owner.id, out var room) && room != k.location;
+                    if (owner == null || locked >= 2 || elsewhere)
                     {
-                        log.Add($"key clue {k.id}: requires_skill '{k.requires_skill}' removed ({(owner == null ? "nobody alive has it" : "max 2 per case")})");
+                        string why = owner == null ? "nobody alive has it" : elsewhere ? "its owner already opens a clue in another room" : "max 2 per case";
+                        log.Add($"key clue {k.id}: requires_skill '{k.requires_skill}' removed ({why})");
                         k.requires_skill = null;
                     }
-                    else { k.requires_skill = owner.skill; locked++; }
+                    else { k.requires_skill = owner.skill; ownerRoom[owner.id] = k.location; locked++; }
                 }
                 else k.requires_skill = null;
             }

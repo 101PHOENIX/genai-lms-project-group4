@@ -139,7 +139,7 @@
 The game and how it plays & \entry{concept}{Concept}\sep\entry{cast}{Cast}\sep\entry{school}{Exploration}\sep\entry{rules}{Rules}\sep\entry{example}{Sample case}\sep\entry{trial}{Trial}\\
 How the game was made & \entry{history}{Earlier versions}\sep\entry{workflow}{Workflow and pairs}\sep\entry{aidev}{Unity with AI assistants}\\
 \textbf{1}\enspace Quality and variety of prompts & \entry{architecture}{Agents}\sep\entry{catalogue}{Prompt catalogue}\sep\entry{dialogueprompt}{Dialogue prompt in full}\sep\entry{casegen}{Case prompt}\sep\entry{speech}{Speech and reactions}\sep\entry{art}{Art}\sep\entry{arttemplates}{Art templates}\sep\entry{media}{Live images and sound}\\
-\textbf{2}\enspace Iterative prompt design & \entry{experiments}{Case generator}\sep\entry{models}{Model choices}\sep\entry{artiter}{Image iterations}\sep\entry{injection}{Injection tests}\\
+\textbf{2}\enspace Iterative prompt design & \entry{audio}{Soundtrack}\sep\entry{experiments}{Case generator}\sep\entry{models}{Model choices}\sep\entry{artiter}{Image iterations}\sep\entry{injection}{Injection tests}\\
 \textbf{3}\enspace Quality of the final result & \entry{tests}{Tests and limits}\sep\entry{integration}{Integration}\\
 \textbf{4}\enspace Creativity and innovation & \entry{creativity}{The model proposes, the game decides}\\
 \textbf{5}\enspace Task division and integration & \entry{workflow}{Workflow}\sep\entry{team}{Team and responsibilities}\\
@@ -660,7 +660,7 @@ The music reacts to the game by switching between finished tracks, as the next p
 \lead{The soundtrack was generated and approved before the game shipped, so nothing is composed during play. While you play, a music agent reads the state of the investigation and picks which finished track should be playing.}
 
 \sub{Composed in advance, chosen at play time}
-Pair 3 made the tracks with ACE-Step 1.5 (chapter~\chapref{workflow}): five loops for play and two fixed cues for victory and defeat. The music agent is a language model (\texttt{music\_system\_prompt.md}, Qwen 2.5 7B at temperature 0.3). It receives a short JSON description of the gameplay and answers with the name of one existing track and a reason.
+Pair 3 made the tracks with ACE-Step 1.5 (chapter~\chapref{audio}): five loops for play and two fixed cues for victory and defeat. The music agent is a language model (\texttt{music\_system\_prompt.md}, Qwen 2.5 7B at temperature 0.3). It receives a short JSON description of the gameplay and answers with the name of one existing track and a reason.
 
 {\tabstyle\renewcommand{\arraystretch}{1.22}
 \begin{tabularx}{\linewidth}{@{}L{34mm}L{48mm}Y@{}}
@@ -684,6 +684,81 @@ Unity asks the agent again whenever the gameplay changes: a new screen (incident
 A local model can take up to 15 seconds, so a rule table starts a track as soon as the screen changes. When the agent answers, Unity checks that the track is allowed and that the player is still on the same screen, then crossfades to it. A late, invalid or missing answer leaves the rule’s choice playing. This is how a roll of 1 in round 2 with a hostile suspect can cut to the dark discovery theme, where the rules alone would have kept the investigation loop.
 
 \refs{\promptfile{music}{Music prompt}\sep\core{Services}{Rule table}\sep\game{GameController}{When the agent is asked}\sep\src{PROMPT_LOG.md}{P-010}}
+
+% ---------------------------------------------------------------- CRITERION 2: AUDIO
+\chapterpage{CRITERION 2 \quad / \quad ITERATION}{THE SOUNDTRACK}{Prompts, takes and a human ear}{audio}
+\lead{All 15 sounds in the game, 7 music tracks and 8 effects, were generated before release with open-weight models on a free Colab GPU. A script measured every take and a person approved it by ear. Pair 3, Andrea and Ángela, recorded each run.}
+
+\sub{Choosing the models with a meta-prompt}
+Gemini wrote the prompt and Claude ran it against the repository. The prompt gave Claude a role (a software architect for generative audio), asked it to read the repository and the brief first, and split the work into four tasks: compatibility, a comparison of 4 to 6 tools (ElevenLabs Music, Mubert, Soundraw, Lyria, ACE-Step, MusicGen, Stable Audio) on fixed criteria, one recommendation and an implementation guide. Tools without a programmatic interface were excluded. ACE-Step 1.5 won for music: it is MIT-licensed, runs as a local REST server and takes tempo and key as parameters. Stable Audio 3 Small-SFX won for effects, with Freesound (CC0) as the fallback.
+
+\sub{A music prompt in four layers}
+Every cue is built from the same four parts, stored in \texttt{audio/audio\_cues.json}, which is also the contract with Unity: a unit test fails if a cue id and its C\# constant drift apart.
+
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}L{30mm}Y@{}}
+\toprule
+\thd{Layer}&\thd{Content}\\
+\midrule
+Global style & “Instrumental soundtrack for an original stylized anime mystery visual novel set in a locked boarding school. No vocals, no lyrics.”\\
+Cue & Emotion, then instruments, then a scene image or a contrast.\\
+Parameters & Tempo, key and length, sent as ACE-Step parameters, not as text.\\
+Loop rules & “Steady tempo from the very first beat, no intro, no outro, no fade-in, no fade-out, no final chord, constant energy from start to end so the track can loop seamlessly.”\\
+\bottomrule
+\end{tabularx}\par}
+
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}L{30mm}Y L{27mm}@{}}
+\toprule
+\thd{Cue}&\thd{Cue layer of the prompt}&\thd{Tempo, key, length}\\
+\midrule
+\texttt{exploration} & Mysterious, curious and slightly playful. Soft pizzicato strings, celesta, muted piano. Calm unease, like walking empty school corridors at night. & 90, D minor, 60 s loop\\
+\texttt{investigation} & Focused, suspenseful detective groove. Thinking music, not action music. & 100, A minor, 75 s loop\\
+\texttt{investigation\_late} & Urgent detective groove, time is running out. Rising string tremolo and a heartbeat kick drum. & 112, A minor, 60 s loop\\
+\texttt{trial} & Dramatic, confrontational debate theme. Orchestral ostinato, taiko, brass hits over an electronic beat. & 128, E minor, 75 s loop\\
+\bottomrule
+\end{tabularx}\par}
+
+The two investigation cues share a key and differ in tempo, so the switch at round 6 sounds like the same piece speeding up. Contrasts such as “thinking music, not action music” steer the model away from its most likely wrong reading. No artist, composer or franchise is ever named. Effect prompts read like a foley brief: object, material, action and recording conditions, for example a wooden die “clattering onto a hard wooden table … close mic, dry room”.
+
+\refs{\href{\repo/blob/audio/audio/audio_cues.json}{Audio manifest}\sep\href{\repo/blob/audio/tools/generate_audio.py}{Generation script}\sep\href{\repo/blob/audio/docs/AUDIO.md}{Audio guide}}
+
+\contpage{CRITERION 2 \quad / \quad ITERATION}{\thechap\quad / \quad THE SOUNDTRACK, CONTINUED}{What the takes taught us}
+\lead{Each problem was measured, given a fix and measured again. The numbers come from the run summaries and the review file of the audio branch.}
+
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}L{36mm}L{48mm}Y@{}}
+\toprule
+\thd{Problem}&\thd{Change}&\thd{Result}\\
+\midrule
+16 of 16 raw loops ended in 1.5–6.9 s of silence, despite “no outro” & A \emph{Trim silence} step cuts head and tail into a new, traceable take (20 ms kept, 10 ms fades) & All 13 trimmed takes went from fail to warning; the five loops were approved from trimmed takes\\
+Loop seams: a 16–39 dB step between the last and first second & A 2-second crossfade from the end of the track into its start, in Unity & Seams are warnings; each loop judged by ear in Loop mode\\
+Victory, second run: scores 85, 86 and 98 & Listened to all three & All rejected as “Random notes”; the earlier approved take stayed\\
+Dialogue blip: 73–80\% of samples at full scale & Describe a real sound: “single tiny water droplet plop in a quiet room” & No clipping; take 5 approved. “Robot dialogue” failed 8 of 8\\
+Nine more runs, 27 candidates, trying mood, timbre and negative constraints & Human listening & None replaced an approved asset: longer prompts did not mean better audio\\
+\bottomrule
+\end{tabularx}\par}
+
+\sub{Audio Studio, the review tool}
+Claude Code wrote a local Streamlit app from another Gemini-drafted prompt. The prompt gave the branch and the existing scripts first, four functional blocks, a closed list of rejection reasons (Vocals, Random notes, Style mismatch, Bad loop, Odd volume) so the log could count them, and the order “inspect the repository, explain the structure, and implement only when I confirm”. The app prints Colab cells for a run, imports the takes, scores each one from 0 to 100 (silence, clipping, loudness, loop seam), plays them with a loop button, and on approval copies the winner into Unity and writes the provenance file, the iteration log and the audio inventory.
+
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}L{48mm}Y Y@{}}
+\toprule
+\thd{Result}&\thd{Music, ACE-Step 1.5}&\thd{Effects, Stable Audio 3}\\
+\midrule
+Cues approved & 7 of 7 & 8 of 8\\
+Reviewed production runs & 3 & 4\\
+Takes reviewed & 36 (23 generated, 13 trimmed) & 40\\
+Median time per take, Colab GPU & 256–262 s & 23–26 s\\
+\bottomrule
+\end{tabularx}\par}
+
+Of the 15 approved takes, 4 passed the check cleanly, 9 had only warnings and 2 (\texttt{door\_open}, \texttt{clue\_found}) failed it and were kept by ear, with their volume balanced in Unity. Pair 3 also built a letter-by-letter voice from the droplet sound as a separate, tested module; the shipped game uses the Unity team’s syllable voice, and the music agent (chapter~\chapref{media}) chooses among these tracks during play.
+
+\idea{A TECHNICAL PASS IS NOT A MUSICAL PASS}{The score only finds broken takes. The best-scoring victory take of the second run was musically random, so the tool was built around fast listening and one-click decisions.}
+
+\refs{\href{\repo/blob/audio/docs/AUDIO_STUDIO.md}{Audio Studio guide}\sep\href{\repo/blob/audio/tools/audio_studio.py}{Audio Studio}\sep\href{\repo/blob/audio/audio/review.json}{Review decisions}\sep\href{\repo/blob/audio/audio/provenance.json}{Provenance}}
 
 % ---------------------------------------------------------------- CRITERION 2: ITERATION
 \chapterpage{CRITERION 2 \quad / \quad ITERATION}{THE CASE GENERATOR}{What the experiments changed}{experiments}

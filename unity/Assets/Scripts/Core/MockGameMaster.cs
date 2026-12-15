@@ -284,6 +284,20 @@ namespace MysteryGame.Core
             res.trust_change = delta;
             int trust = Math.Max(TrustTracker.Min, Math.Min(TrustTracker.Max, req.TrustBefore + delta));
 
+            if (req.UsesOwnSkill)
+            {
+                // The Detective's own skill works in company too: it opens the locked clue it was made for.
+                var mine = c.key_clues.FirstOrDefault(k => k.location == req.Location && !string.IsNullOrEmpty(k.requires_skill) &&
+                                                           k.requires_skill == req.DetectiveSkill && !req.FoundClues.Contains(k.id));
+                if (mine != null)
+                {
+                    res.expression = "surprised";
+                    res.revealed_clues.Add(mine.id);
+                    res.reply = $"You put your {req.DetectiveSkill} skill to work while {name} watches. {mine.description}";
+                    return res;
+                }
+            }
+
             if (secret == null)
             {
                 res.reply = $"{name} stares at you blankly.";
@@ -293,7 +307,7 @@ namespace MysteryGame.Core
             if (req.AsksNpcSkill)
             {
                 var locked = c.key_clues.FirstOrDefault(k => k.location == req.Location && k.requires_skill == req.NpcSkill && !req.FoundClues.Contains(k.id));
-                if (trust <= 0) { res.expression = "angry"; res.reply = $"\"Why would I help you?\" {name} refuses to use their skill."; return res; }
+                if (req.TrustBefore <= 0) { res.expression = "angry"; res.reply = $"\"Why would I help you?\" {name} refuses to use their skill."; return res; }
                 if (locked == null) { res.expression = "neutral"; res.reply = $"{name} tries, but there's nothing here their skill can help with."; return res; }
                 res.expression = "surprised";
                 res.revealed_clues.Add(locked.id);
