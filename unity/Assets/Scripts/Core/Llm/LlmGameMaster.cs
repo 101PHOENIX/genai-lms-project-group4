@@ -7,14 +7,13 @@ using System.Threading.Tasks;
 namespace MysteryGame.Core.Llm
 {
     /// <summary>
-    /// The real Game Master: generates the hidden Case File (narrative/master_system_prompt.md) and answers
-    /// every Detective action (narrative/action_system_prompt.md) through an LLM.
+    /// The real Game Master: generates the hidden Case File and answers NPC dialogue through an LLM.
+    /// Room searches use the offline rules so every available clue is reliably discovered.
     ///
     /// Safety net, in order:
     ///   1. every case is repaired + validated (CaseValidator); invalid -> one retry with the errors listed
     ///      (same protocol as tools/benchmark_llm.py --retry); still unplayable -> offline MockGameMaster case.
-    ///   2. the ENGINE decides which clues an action may reveal (<see cref="ClueAccess"/>); the LLM only picks
-    ///      among them, so it can't hand out skill-locked or far-away evidence.
+    ///   2. room searches use the case file directly; for dialogue, the ENGINE decides which clues the LLM may reveal.
     ///   3. "who is the killer?" never reaches the LLM; a culprit's confession or an NPC naming the culprit
     ///      is replaced by the offline answer.
     ///   4. any network / JSON failure -> offline answer, so the game never stalls.
@@ -138,6 +137,9 @@ namespace MysteryGame.Core.Llm
 
         public async Task<ActionResult> ResolveAction(ActionRequest req)
         {
+            // Searching is resolved from the case file, so clue discovery never depends on an LLM returning clue ids.
+            if (req.TargetNpc == null) return _offline.Resolve(req);
+
             // Professor's anti-cheat rule: a direct "who is the killer?" is answered locally, never by the LLM.
             if (MockGameMaster.IsCheatQuestion(req.Text) || _actionClient == null) return _offline.Resolve(req);
 

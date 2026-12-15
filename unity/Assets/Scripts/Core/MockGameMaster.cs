@@ -119,10 +119,7 @@ namespace MysteryGame.Core
                       : $"The victim's watch cracked in the fall and stopped at {tod}.",
             };
 
-            c.truth_summary = suicide
-                ? $"{V} went to the {ctx.DisplayLocation(crime)} alone at {tod} and took their own life. They left a note, and nobody else was involved."
-                : $"{K} met {V} in the {ctx.DisplayLocation(crime)} around {tod}. Because {c.motive.TrimEnd('.').ToLowerInvariant()}, {K} attacked with {weapon} and then hid it." +
-                  (accomplice != null ? $" {ctx.NameOf(accomplice)} helped hide the evidence." : "");
+            c.truth_summary = c.CanonicalTruthSummary(ctx);
 
             // --- key clues: at least 2 point to the culprit
             c.key_clues.Add(new KeyClue
@@ -205,6 +202,8 @@ namespace MysteryGame.Core
                     knows = knows,
                 });
             }
+            var killerSecret = c.npc_secrets.FirstOrDefault(s => s.character == killer);
+            if (killerSecret != null) killerSecret.secret = c.CanonicalKillerSecret(ctx);
             return c;
         }
 

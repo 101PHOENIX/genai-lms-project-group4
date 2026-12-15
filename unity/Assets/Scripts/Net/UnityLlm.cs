@@ -64,8 +64,8 @@ namespace MysteryGame.Net
     ///   1. {Application.persistentDataPath}/llm_config.json   (per machine, survives rebuilds)
     ///   2. Assets/StreamingAssets/llm_config.json              (git-ignored; copy llm_config.example.json)
     ///   3. (Editor only) data/llm/llm_config.json in the repo
-    /// then environment variables fill the key: GEMINI_API_KEY / GOOGLE_API_KEY, GROQ_API_KEY, HF_TOKEN.
-    /// No key anywhere = the offline scripted Game Master. Every runtime failure also falls back to it.
+    /// Only a local OpenAI-compatible endpoint (such as Ollama) is allowed. No local endpoint or any runtime
+    /// failure uses the offline scripted Game Master.
     /// </summary>
     public static class LlmBootstrap
     {
@@ -101,12 +101,20 @@ namespace MysteryGame.Net
             AgentFactory.Build(settings, new UnityLlmHttp(), new UnityJsonCodec(), Environment.GetEnvironmentVariable,
                                prompts, offline, seed, message => Debug.LogWarning(message));
 
-        /// <summary>Returns null when the provider is "offline" (use the mock), otherwise the LLM Game Master.</summary>
+        /// <summary>Returns null for offline or non-local providers; only a loopback LLM endpoint is allowed.</summary>
         public static LlmGameMaster Create(LlmSettings settings, string casePrompt, string actionPrompt, MockGameMaster offline,
                                            int? seed, out string label)
         {
             var provider = settings.ResolveProvider(Environment.GetEnvironmentVariable, out string key);
             if (provider == LlmProvider.Offline) { label = "Offline (scripted)"; return null; }
+            if (provider != LlmProvider.OpenAICompatible ||
+                !Uri.TryCreate(settings.base_url, UriKind.Absolute, out var endpoint) || !endpoint.IsLoopback)
+            {
+                const string reason = "only a local LLM is allowed";
+                Debug.LogWarning($"[LLM] {reason}. Playing offline.");
+                label = "Offline (" + reason + ")";
+                return null;
+            }
             try
             {
                 var client = new LlmClient(new UnityLlmHttp(), new UnityJsonCodec(), provider, key, settings.model,

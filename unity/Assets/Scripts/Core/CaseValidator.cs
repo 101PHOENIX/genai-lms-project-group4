@@ -94,6 +94,8 @@ namespace MysteryGame.Core
             if (toCulprit < 2) Fatal($"only {toCulprit} key clue(s) point to the culprit (need >= 2)");
             foreach (var k in kc)
                 if (!places.Contains(k.location ?? "")) Fatal($"key clue {k.id} location '{k.location}' unknown");
+            if (!kc.Any(k => k.location == c.crime_location && k.points_to == culprit && string.IsNullOrEmpty(k.requires_skill)))
+                Fatal("no immediately accessible culprit-pointing key clue at the crime scene");
 
             int minors = c.minor_clues?.Count ?? 0;
             if (minors < 3 || minors > 6) Quality($"{minors} minor clues (need 3-6)");
@@ -239,6 +241,13 @@ namespace MysteryGame.Core
                 if (string.IsNullOrWhiteSpace(s.alibi)) s.alibi = "I was in my dorm all night.";
                 if (string.IsNullOrWhiteSpace(s.secret)) s.secret = "Nothing relevant.";
             }
+            var killerSecret = c.npc_secrets.FirstOrDefault(s => s.character == c.killer);
+            string canonicalKillerSecret = c.CanonicalKillerSecret(ctx);
+            if (killerSecret != null && !string.IsNullOrWhiteSpace(canonicalKillerSecret) && killerSecret.secret != canonicalKillerSecret)
+            {
+                killerSecret.secret = canonicalKillerSecret;
+                log.Add("killer secret rebuilt from canonical motive");
+            }
 
             // --- autopsy: window contains the time of death, found_by is innocent, no spoilers
             var a = c.autopsy;
@@ -271,6 +280,12 @@ namespace MysteryGame.Core
                 c.host_announcement = $"Ding-dong! A body has been discovered in the {ctx.DisplayLocation(c.crime_location)}! The investigation begins... now!";
             log.AddRange(FixInitials(c, ctx));
             CleanTexts(c);
+            string canonicalSummary = c.CanonicalTruthSummary(ctx);
+            if (c.truth_summary != canonicalSummary)
+            {
+                c.truth_summary = canonicalSummary;
+                log.Add("truth_summary rebuilt from canonical case facts");
+            }
             return log;
         }
 

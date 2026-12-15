@@ -41,17 +41,17 @@ before it changes the game state ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 1. Install Unity Hub and Unity Editor **6000.6.10f1**.
 2. Add the `unity/` folder as a project in Unity Hub, open it and press **Play**.
    No scene needs to be opened.
-3. It runs with no keys at all: every agent falls back to its offline version.
-   For live AI, set `GROQ_API_KEY` (cases and dialogue). For live images, set
-   `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. To run the models locally, use Ollama.
-   [`INSTRUCTIONS.md`](INSTRUCTIONS.md) has every option.
+3. Agents use a local Ollama model or their scripted offline fallback; remote LLM providers are not used by the game.
+   Live crime-scene and clue images use Cloudflare FLUX.2 klein 4B only, with local art as the fallback.
+   Run `powershell -ExecutionPolicy Bypass -File tools/ollama/setup_ollama.ps1` for the interactive model/Cloudflare setup.
+   See [`INSTRUCTIONS.md`](INSTRUCTIONS.md) for details.
 
 Tests and measurements:
 
 ```bash
-dotnet test tests/CoreTests                                          # rules, validator, agents (.NET)
-python tools/benchmark_llm.py --provider groq --runs 20 --retry      # case generator KPIs
-python tools/run_injection.py                                        # 24 prompt-injection attacks on the NPCs
+dotnet test tests/CoreTests
+python tools/benchmark_llm.py --provider ollama --model magerit-plot --runs 1 --retry
+python tools/run_injection.py
 ```
 
 PlayMode tests run from Unity's Test Runner (`unity/Assets/Tests/PlayMode`).
@@ -61,7 +61,7 @@ PlayMode tests run from Unity's Test Runner (`unity/Assets/Tests/PlayMode`).
 | Area | State |
 | --- | --- |
 | Full loop: character select → 3 cases → trial → ending | Playable |
-| Case generator, NPC dialogue, Host, plot, music agents | Live (Groq / Ollama / Hugging Face) or offline |
+| Case generator, NPC dialogue, Host, plot, music agents | Live via local Ollama or scripted offline fallback |
 | Live crime-scene and clue images | Live (Cloudflare FLUX.2 klein 4B) with room-art fallback |
 | Tests | Current counts in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §3 |
 | Prompt and model iterations | [`PROMPT_LOG.md`](PROMPT_LOG.md), [`ITERATION_LOG.md`](ITERATION_LOG.md), raw runs in `baselines/` |

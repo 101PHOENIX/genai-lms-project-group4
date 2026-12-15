@@ -26,7 +26,7 @@
      "personality": "Very devoted",
      "visual_dna": "anime student with short dark hair under a large golden star-shaped headpiece, white and crimson clerical robes with gold embroidery, silver cross pendant and rosary"},
     {"id": "chechu", "name": "Chechu", "gender": "male", "skill": "Dancer",
-     "skill_detail": "Can hypnotize people with a dance, so a tense or hostile person relaxes and answers honestly about where they were.",
+     "skill_detail": "Recognizes choreography, timing and movement patterns; can notice when a person's account of their movements does not fit the physical evidence.",
      "personality": "",
      "visual_dna": "anime student with short black hair faded at the sides, dark grey sleeveless hoodie under a black and red jacket, headphones around the neck, wrist bracelets"},
     {"id": "mario", "name": "Mario", "gender": "male", "skill": "Athlete",

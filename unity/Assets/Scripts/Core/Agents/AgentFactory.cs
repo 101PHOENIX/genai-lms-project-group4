@@ -98,8 +98,8 @@ namespace MysteryGame.Core.Agents
         public const int HostTimeout = 20, MusicTimeout = 10;
 
         /// <summary>
-        /// Builds every agent from llm_config.json (global settings + "agents" overrides, see LlmSettings.ForAgent).
-        /// An agent without a provider/key, or whose prompt is missing, runs offline.
+        /// Builds every agent from llm_config.json. Only OpenAI-compatible endpoints on loopback are allowed;
+        /// missing prompts, offline settings, remote providers, and remote endpoints use the scripted fallback.
         /// </summary>
         public static AgentSet Build(LlmSettings settings, ILlmHttp http, IJsonCodec json, Func<string, string> env,
                                      AgentPrompts prompts, MockGameMaster offline = null, int? seed = null,
@@ -116,6 +116,14 @@ namespace MysteryGame.Core.Agents
                 var s = settings.ForAgent(agent);
                 var provider = s.ResolveProvider(env, out string key);
                 if (provider == LlmProvider.Offline) { set.Labels[agent] = "Offline (scripted)"; return null; }
+                if (provider != LlmProvider.OpenAICompatible ||
+                    !Uri.TryCreate(s.base_url, UriKind.Absolute, out var endpoint) || !endpoint.IsLoopback)
+                {
+                    const string reason = "only a local LLM is allowed";
+                    log?.Invoke($"[LLM] {agent}: {reason}. That agent plays offline.");
+                    set.Labels[agent] = "Offline (" + reason + ")";
+                    return null;
+                }
                 try
                 {
                     var c = new LlmClient(http, json, provider, key, s.model, s.base_url, s.timeout_seconds, s.temperature);

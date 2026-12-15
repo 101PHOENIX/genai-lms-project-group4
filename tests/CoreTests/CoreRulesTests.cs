@@ -10,7 +10,7 @@ namespace CoreTests
     public class DiceRulesTests
     {
         [Theory]
-        [InlineData(1, ActionTier.LostTurn, 0, 0, false, false)]
+        [InlineData(1, ActionTier.Basic, 2, 15, false, false)]
         [InlineData(2, ActionTier.Basic, 3, 15, false, false)]
         [InlineData(3, ActionTier.Basic, 4, 15, false, false)]
         [InlineData(4, ActionTier.Targeted, 5, 25, true, false)]
@@ -28,10 +28,10 @@ namespace CoreTests
 
         [Theory]
         [InlineData(true, false, false, 1)]   // talk
-        [InlineData(false, false, false, 2)]  // inspect the room
+        [InlineData(false, false, false, 1)]  // inspect the room
         [InlineData(true, false, true, 3)]    // ask an NPC's skill
         [InlineData(false, true, false, 3)]   // own skill
-        public void Interactions_cost_more_than_talking(bool talk, bool own, bool ask, int cost) =>
+        public void Interactions_have_expected_cost(bool talk, bool own, bool ask, int cost) =>
             Assert.Equal(cost, DiceRules.Cost(talk, own, ask));
 
         [Theory]
@@ -173,7 +173,7 @@ namespace CoreTests
         [Fact]
         public void Seven_rounds_then_trial_and_correct_vote_solves()
         {
-            // rolls: lost, basic, targeted, master(2 actions), basic, lost, targeted
+            // rolls: low, basic, targeted, master, basic, low, targeted
             var s = new CaseSession(Sample(), "borja", Alive, new ScriptedDice(1, 2, 4, 6, 3, 1, 5));
             s.BeginInvestigation();
             for (int r = 1; r <= 7; r++)
@@ -182,6 +182,7 @@ namespace CoreTests
                 for (int k = 0; k < a.Actions; k++)
                     s.CompleteAction("angela", +1, new[] { $"k{r}" });
             }
+
             Assert.Equal(CasePhase.Trial, s.Phase);
             Assert.Equal(0, s.RoundsRemaining);
             Assert.True(s.Vote("jesus"));
@@ -190,11 +191,30 @@ namespace CoreTests
         }
 
         [Fact]
+        public void A_low_roll_still_allows_inspection_and_talking()
+        {
+            var s = new CaseSession(Sample(), "borja", Alive, new ScriptedDice(1));
+            s.BeginInvestigation();
+            var allowance = s.RollForRound();
+
+            Assert.Equal(2, allowance.Actions);
+            Assert.Equal(2, s.ActionsLeft);
+            Assert.Null(s.CheckAction("Inspect the room"));
+            s.CompleteAction(null, 0, null, DiceRules.InspectCost);
+            Assert.Equal(1, s.ActionsLeft);
+            Assert.Null(s.CheckAction("Talk to someone", "jesus"));
+        }
+
+        [Fact]
         public void Wrong_vote_is_game_over()
         {
             var s = new CaseSession(Sample(), "borja", Alive, new ScriptedDice(1));
             s.BeginInvestigation();
-            for (int r = 0; r < 7; r++) s.RollForRound(); // all lost turns
+            for (int r = 0; r < 7; r++)
+            {
+                s.RollForRound();
+                s.EndRoundEarly();
+            }
             Assert.Equal(CasePhase.Trial, s.Phase);
             Assert.False(s.Vote("chechu"));
             Assert.Equal(CasePhase.GameOver, s.Phase);
@@ -211,8 +231,10 @@ namespace CoreTests
             Assert.Contains("Too many words", s.CheckAction("Tell me exactly where you were last night at midnight and who was with you then"));
             Assert.NotNull(s.CheckAction("hack the tablet", usesOwnSkill: true));
             s.CompleteAction(null, 0, null, DiceRules.InspectCost);
+            Assert.Equal(2, s.ActionsLeft);
+            Assert.Null(s.CheckAction("Inspect the desk"));
+            s.CompleteAction(null, 0, null, DiceRules.InspectCost);
             Assert.Equal(1, s.ActionsLeft);
-            Assert.Contains("Needs 2 action points", s.CheckAction("Inspect the desk"));
             Assert.Null(s.CheckAction("Where were you?", "andrea"));
             s.CompleteAction("andrea", 0, null, DiceRules.TalkCost);
             Assert.Equal(0, s.ActionsLeft);

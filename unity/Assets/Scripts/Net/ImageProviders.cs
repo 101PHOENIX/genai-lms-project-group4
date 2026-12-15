@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -11,27 +12,19 @@ using UnityEngine.Networking;
 namespace MysteryGame.Net
 {
     /// <summary>
-    /// One image generator in image_config.json. The live image queue tries the enabled providers in order for
-    /// every image, so a free local model can go first and Pollinations stays as the last resort.
-    ///   type "sdapi"        AUTOMATIC1111 / Forge / stable-diffusion.cpp sd-server / tools/images/kaggle_image_server.py
-    ///                       (POST {base_url}/sdapi/v1/txt2img)
-    ///   type "openai"       any OpenAI-compatible image server (POST {base_url}/images/generations), e.g. sd-server's /v1
-    ///   type "pollinations" image.pollinations.ai (keyless = 1 image every ~46 s)
-    ///   type "cloudflare"   Cloudflare Workers AI, model e.g. "flux-2-klein-4b" (team decision P-006: free tier,
-    ///                       10,000 neurons/day, ~26 per image, ~5 s). Account id in base_url or CLOUDFLARE_ACCOUNT_ID,
-    ///                       token in CLOUDFLARE_API_TOKEN.
-    /// None of them uses Hugging Face Inference Providers, so no HF credits are spent.
+    /// Live images are restricted by ImageConfig to Cloudflare Workers AI FLUX.2 klein 4B.
+    /// Other models are rejected so a failed/unavailable provider always leads to the game's local fallback art.
     /// </summary>
     [Serializable]
     public class ImageProviderSettings
     {
         public string name = "";
-        public string type = "pollinations";
+        public string type = "cloudflare";
         public bool enabled = true;
         public string base_url = "";
-        public string model = "";
+        public string model = "flux-2-klein-4b";
         public string api_key = "";
-        [Tooltip("Environment variable holding the key (POLLINATIONS_API_KEY for Pollinations when empty)")]
+        [Tooltip("Environment variable holding the Cloudflare Workers AI token")]
         public string api_key_env = "";
         [Tooltip("Words added before / after the game's prompt, to speak each model's prompt dialect (e.g. Animagine tags)")]
         public string prompt_prefix = "";
@@ -57,7 +50,7 @@ namespace MysteryGame.Net
 
         /// <summary>
         /// Same lookup as llm_config.json: persistentDataPath, StreamingAssets, then (Editor) data/llm/.
-        /// No file = Pollinations only, exactly the old behaviour.
+        /// Only Cloudflare FLUX.2 klein 4B is accepted; unsupported providers are ignored.
         /// </summary>
         public static ImageSettings Load(out string source)
         {
@@ -72,7 +65,20 @@ namespace MysteryGame.Net
                 try
                 {
                     var s = JsonUtility.FromJson<ImageSettings>(File.ReadAllText(path));
-                    if (s != null && s.providers != null && s.providers.Count > 0) { source = path; return s; }
+                    if (s != null && s.providers != null && s.providers.Count > 0)
+                    {
+                        s.providers = s.providers.Where(p =>
+                        {
+                            if (p == null) return false;
+                            bool allowed = string.Equals(p.type?.Trim(), "cloudflare", StringComparison.OrdinalIgnoreCase) &&
+                                           string.Equals(p.model?.Trim(), "flux-2-klein-4b", StringComparison.OrdinalIgnoreCase);
+                            if (p.enabled && !allowed)
+                                Debug.LogWarning($"[Images] Ignoring provider '{p.name}': only Cloudflare FLUX.2 klein 4B is allowed.");
+                            return allowed;
+                        }).ToList();
+                        source = path;
+                        return s;
+                    }
                 }
                 catch (Exception e) { Debug.LogError($"[Images] {path} is not valid JSON ({e.Message}); ignoring it."); }
             }
@@ -84,7 +90,13 @@ namespace MysteryGame.Net
         {
             providers = new List<ImageProviderSettings>
             {
-                new ImageProviderSettings { name = "Pollinations", type = "pollinations", model = "klein" }
+                new ImageProviderSettings
+                {
+                    name = "Cloudflare FLUX.2 klein 4B",
+                    type = "cloudflare",
+                    model = "flux-2-klein-4b",
+                    api_key_env = "CLOUDFLARE_API_TOKEN"
+                }
             }
         };
     }
@@ -130,6 +142,9 @@ namespace MysteryGame.Net
         /// <summary>Generates one image; calls done(texture, null) or done(null, error).</summary>
         public IEnumerator Generate(string prompt, int width, int height, int seed, Action<Texture2D, string> done)
         {
+            if (!string.Equals(Type, "cloudflare", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(S.model?.Trim(), "flux-2-klein-4b", StringComparison.OrdinalIgnoreCase))
+                return Fail(done, "only Cloudflare FLUX.2 klein 4B is allowed");
             LastRequest = Time.realtimeSinceStartup;
             string p = Join(S.prompt_prefix, prompt, S.prompt_suffix);
             Fit(ref width, ref height);

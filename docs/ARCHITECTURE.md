@@ -9,7 +9,7 @@ broken. Read this before changing the prompt, the case-file schema or `Core/`.
 flowchart LR
     CTX[game_context.json<br/>cast · alive · detective · locations] --> LLM
     MSP[master_system_prompt.md] --> LLM
-    LLM[LLM<br/>Gemini / Groq / Pollinations] -->|raw text| PARSE[parse_llm_json]
+    LLM[Local LLM<br/>Ollama] -->|raw text| PARSE[parse_llm_json]
     PARSE --> VAL{validate_case<br/>schema + logic}
     VAL -->|errors| RETRY[retry once with<br/>the error list] --> LLM
     VAL -->|OK| CASE[(CaseFile<br/>hidden truth)]
@@ -50,9 +50,20 @@ Newtonsoft. `JsonUtility` turns JSON `null` strings into `""`, so code checks
 They are separate on purpose. Legality is a hard gate (a failing case is regenerated).
 Design quality is a KPI we track over many runs; one mediocre case is acceptable, a trend is not.
 
+The case file is the canonical truth source. Room searches resolve directly from its clues, not from an
+LLM response, so an empty model-generated clue list cannot block evidence discovery. NPC dialogue is
+LLM-generated but receives only clues that the engine permits that character to reveal.
+Repair rebuilds the killer's hidden secret from
+the case motive and derives the player-facing truth summary from the culprit, victim, location,
+time, weapon and motive fields, rather than trusting a second model-written summary. NPC and
+trial dialogue receive only public facts, their own secrets/alibis and found evidence; their
+prompts forbid inventing additional case facts.
+
 `audit_case.py` contains a small solver: the fewest actions (visit a location / question an
 NPC) needed to collect ≥ 2 key clues that point to the culprit, ignoring skill-locked clues.
-It then computes the **exact** probability that 7 d6 rounds give that many actions by
+At least one immediately accessible culprit-pointing key clue is also required at the crime scene.
+The solver computes the **exact** probability that 7 d6 rounds (2, 3, 4, 5, 6, or 8 AP)
+give that many actions by
 enumerating all 6⁷ = 279,936 roll sequences once at import. This links the narrative output to
 the dice rules with a number, instead of an opinion.
 
@@ -75,21 +86,18 @@ and gives visual-novel substitutes ("unconscious anime character", "neon pink li
 validator enforces the list; the auditor tracks a second list of words that are not banned but
 still get flagged (blade, rope, pills…).
 
-### 2.5 Live images under a free-tier rate limit
-Measured on 2026-11-23: Pollinations free tier serves **1 image per 45 s per IP** (HTTP 402
-otherwise) plus server-wide 503s. `LiveImageQueue` is designed around that:
-
-1. Prefetch as soon as the case file arrives, crime scene first (it is shown at discovery).
-2. One request every `minIntervalSeconds` (46 s), each with a timeout.
-3. Any failure falls back to a local generic texture; the real one is swapped in via the
-   `Ready` event if it lands later.
+### 2.5 FLUX images with local-art fallback
+`LiveImageQueue` requests crime-scene and key-clue images from Cloudflare Workers AI using
+FLUX.2 klein 4B only. It prefetches as soon as the case file arrives, with the crime scene
+first. Missing credentials, an unavailable service, or a failed request uses the local
+fallback art; the game does not try another image provider or model.
 
 The demo never blocks on the network.
 
 ### 2.6 Benchmarks are reproducible
-`benchmark_llm.py` adds a per-run seed to the user message. Without it the free API returned
-**cached, identical** cases, which made the first baseline meaningless. Raw outputs are saved
-next to `summary.json`, so any KPI can be recomputed with a newer validator.
+`benchmark_llm.py` adds a per-run seed to the user message. Raw outputs are saved next to
+`summary.json`, so any KPI can be recomputed with a newer validator. Benchmark provider
+options do not change the game's local-only LLM runtime.
 
 ## 3. Current numbers
 
@@ -114,7 +122,8 @@ statistics.
    run still fails something. The failures left are truncation (2/5), an invented `kitchen`,
    a banned word (`hanging`) and too few innocent liars (1/5 each). Prompt text alone
    has plateaued on this model; the next step is decoding-level constraints (JSON schema
-   output on Gemini/Groq) plus the validator-driven retry that `--retry` already implements.
+   output) plus the validator-driven retry that `--retry` already implements. Benchmark
+   scripts are separate from the game's local-only LLM runtime.
 2. **The sample case itself trips the derivative-host check** (`"Ding-dong! A body has been
    discovered"`). The game's identity is too close to a well-known franchise; see the jury
    critique.

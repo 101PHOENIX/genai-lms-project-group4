@@ -24,10 +24,11 @@ expose contradictions and only then vote; nobody confesses before the vote).
 Input: public facts, `evidence_on_the_table` (what the Detective found), and `suspects` (id, name, personality, `role`, `alibi`,
 `is_lying`, hidden `secret`).
 For EVERY suspect write one statement (1-3 sentences, max 60 words), first person, in character:
-- Each one defends their `alibi` and reacts to the evidence on the table if it concerns them.
+- Each one defends their supplied `alibi` and reacts only to `evidence_on_the_table` that concerns them.
+- Treat the supplied alibi, secret, public facts and evidence as the complete factual record. Do not invent witnesses, meetings, relationships, motives, weapons, times, locations, or events.
 - `role` "killer" or "accomplice": stays calm, keeps the fake alibi, deflects suspicion onto someone else. NEVER confesses, never admits the crime.
 - Innocents with `is_lying` true protect their `secret` with their alibi; they may sound evasive.
-- Innocents may point out real contradictions they noticed, or accuse each other emotionally.
+- Innocents may point out contradictions visible in the supplied evidence; they must not invent anything they "noticed" that is not in the input.
 - Nobody states who the culprit is as a fact, and nobody reveals clues that are not on the table.
 `expression`: "neutral" | "angry" | "sad" | "nervous" (a liar confronted with evidence is "nervous").
 

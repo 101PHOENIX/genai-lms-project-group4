@@ -209,7 +209,7 @@ namespace MysteryGame.UI
 
             string culprit = c.IsSuicide ? $"Nobody. {G.Context.NameOf(c.victim)} took their own life." : $"The killer was {G.Context.NameOf(c.killer)}.";
             string accomplice = string.IsNullOrEmpty(c.accomplice) ? "" : $"\n{G.Context.NameOf(c.accomplice)} was the accomplice (and walks free).";
-            _body.text = $"{culprit}{accomplice}\n\n<i>{c.truth_summary}</i>\n\nMotive: {c.motive}\nWeapon: {c.weapon}";
+            _body.text = $"{culprit}{accomplice}\n\n<i>{c.CanonicalTruthSummary(G.Context)}</i>\n\nMotive: {c.motive}\nWeapon: {c.weapon}";
 
             string next = G.Run.Phase == RunPhase.InCase ? $"Next case ({G.Run.CaseNumber}/{GameRun.TotalCases})"
                         : G.Run.Phase == RunPhase.Victory ? "Final revelation" : "Game over - back to title";
