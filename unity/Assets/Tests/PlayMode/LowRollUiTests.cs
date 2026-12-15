@@ -13,8 +13,8 @@ using UnityEngine.UI;
 
 namespace MysteryGame.Tests
 {
-    /// <summary>Bug: after a lost turn (a 1) and a new roll, the player could not act. Drives the real screen.</summary>
-    public class LostTurnUiTests
+    /// <summary>A low roll still gives the player enough points to inspect the crime scene.</summary>
+    public class LowRollUiTests
     {
         private GameController _g;
 
@@ -32,9 +32,9 @@ namespace MysteryGame.Tests
         }
 
         [UnityTest]
-        public IEnumerator After_a_lost_turn_the_next_roll_lets_you_act([Values(4, 6, 2)] int second)
+        public IEnumerator A_low_roll_allows_the_player_to_inspect()
         {
-            _g.DiceFactory = () => new ScriptedDice(1, second, 3, 3, 3, 3, 3);
+            _g.DiceFactory = () => new ScriptedDice(1, 3, 3, 3, 3, 3, 3);
             _g.GoToCharacterSelect();
             _g.ChooseDetective("borja");
             yield return Until(() => !_g.Busy && _g.Session != null);
@@ -49,13 +49,9 @@ namespace MysteryGame.Tests
             var send = Field<Button>(screen, "_send");
             var input = Field<InputField>(screen, "_input");
 
-            yield return ClickRoll(roll);                       // 1: lost turn
-            Assert.AreEqual(0, _g.Session.ActionsLeft);
-            Assert.IsTrue(roll.interactable, "after the lost turn the Next round button works");
-
-            yield return ClickRoll(roll);                       // the next round
-            Assert.Greater(_g.Session.ActionsLeft, 0, "the new round has points");
-            Assert.AreEqual(2, _g.Session.Round);
+            yield return ClickRoll(roll);                       // 1: low roll, but still playable
+            Assert.AreEqual(2, _g.Session.ActionsLeft);
+            Assert.AreEqual(1, _g.Session.Round);
 
             input.text = "Inspect the room";
             yield return null;
@@ -68,6 +64,7 @@ namespace MysteryGame.Tests
             send.onClick.Invoke();
             yield return Until(() => !_g.Busy);
             Assert.Less(_g.Session.ActionsLeft, before, "the action was spent");
+            Assert.IsNotEmpty(_g.FoundOrder, "inspection of the crime scene reveals case-file clues");
 
             // and talking to someone who is here
             var here = _g.NpcsHere();

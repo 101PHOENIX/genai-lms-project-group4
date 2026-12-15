@@ -35,6 +35,35 @@ namespace MysteryGame.Core
 
         public const string SuicideVote = "__suicide__";
 
+        /// <summary>Builds the reveal from the canonical case fields instead of model-authored prose.</summary>
+        public string CanonicalTruthSummary(GameContext ctx)
+        {
+            if (ctx == null || string.IsNullOrWhiteSpace(victim) || string.IsNullOrWhiteSpace(crime_location) ||
+                string.IsNullOrWhiteSpace(time_of_death) || string.IsNullOrWhiteSpace(weapon) ||
+                string.IsNullOrWhiteSpace(motive))
+                return "";
+
+            string victimName = ctx.NameOf(victim);
+            string location = ctx.DisplayLocation(crime_location);
+            if (IsSuicide)
+                return $"{victimName} died by suicide at {location} at {time_of_death}. Method: {weapon}. Motive: {motive}";
+
+            if (string.IsNullOrWhiteSpace(killer)) return "";
+            string summary = $"{ctx.NameOf(killer)} killed {victimName} at {location} at {time_of_death} using {weapon}. Motive: {motive}";
+            if (!string.IsNullOrWhiteSpace(accomplice))
+                summary += $" {ctx.NameOf(accomplice)} assisted the killer.";
+            return summary;
+        }
+
+        /// <summary>Builds the culprit's hidden motive from the same authoritative case fields.</summary>
+        public string CanonicalKillerSecret(GameContext ctx)
+        {
+            if (ctx == null || IsSuicide || string.IsNullOrWhiteSpace(killer) ||
+                string.IsNullOrWhiteSpace(victim) || string.IsNullOrWhiteSpace(motive))
+                return "";
+            return $"I killed {ctx.NameOf(victim)} because {motive.Trim().TrimEnd('.')}.";
+        }
+
         /// <summary>
         /// The autopsy to show. If the LLM left it out (older prompt versions), a minimal one is
         /// derived from the case so the screen is never empty. JsonUtility creates an empty object

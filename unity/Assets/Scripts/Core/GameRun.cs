@@ -42,8 +42,7 @@ namespace MysteryGame.Core
                 ctx.story_thread = Arc.ThreadFor(CaseNumber);
             }
             ctx.previous_cases = SolvedCases.Select(c =>
-                $"Case {c.case_number} ({c.case_type}): {Context.NameOf(c.victim)} died in {Context.DisplayLocation(c.crime_location)}" +
-                (c.IsSuicide ? " by their own hand" : $"; {Context.NameOf(c.killer)} was the killer") + $". Motive: {c.motive}").ToList();
+                $"Case {c.case_number} ({c.case_type}): {c.CanonicalTruthSummary(Context)}").ToList();
             return ctx;
         }
 

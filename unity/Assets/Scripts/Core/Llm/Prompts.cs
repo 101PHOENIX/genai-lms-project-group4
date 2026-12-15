@@ -53,7 +53,7 @@ namespace MysteryGame.Core.Llm
                 },
                 detective = new Person { id = req.DetectiveId, name = ctx.NameOf(req.DetectiveId), gender = ctx.Character(req.DetectiveId)?.gender, skill = req.DetectiveSkill, skill_detail = ctx.Character(req.DetectiveId)?.skill_detail },
                 uses_own_skill = req.UsesOwnSkill,
-                action = req.TargetNpc == null ? "inspect" : "talk",
+                action = "talk",
                 location = new Place { id = req.Location, name = ctx.DisplayLocation(req.Location), description = ctx.DescribeLocation(req.Location) },
                 asks_npc_skill = req.AsksNpcSkill,
                 revealable = access.RevealableViews.Select(v => new ClueBrief { id = v.Id, kind = v.Kind.ToString().ToLowerInvariant(), title = v.Title, description = v.Description }).ToList(),

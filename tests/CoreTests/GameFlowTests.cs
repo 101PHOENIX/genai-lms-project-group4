@@ -32,6 +32,7 @@ namespace CoreTests
             Assert.All(c.minor_clues, m => Assert.Contains(m.location, valid));
             string culprit = c.IsSuicide ? c.victim : c.killer;
             Assert.True(c.key_clues.Count(k => k.points_to == culprit) >= 2);
+            Assert.Contains(c.key_clues, k => k.location == c.crime_location && k.points_to == culprit && string.IsNullOrEmpty(k.requires_skill));
             Assert.DoesNotContain(c.false_clues, f => f.points_to == culprit);
             Assert.Equal(ctx.alive.Count - 2, c.npc_secrets.Count);
             if (!c.IsSuicide) Assert.True(c.npc_secrets.Single(s => s.character == c.killer).is_lying);
@@ -73,7 +74,11 @@ namespace CoreTests
             var c = new MockGameMaster(3).BuildCase(run.ContextForCurrentCase());
             var s = run.StartCase(c, new ScriptedDice(1));
             s.BeginInvestigation();
-            for (int r = 0; r < CaseSession.RoundsPerCase; r++) s.RollForRound();
+            for (int r = 0; r < CaseSession.RoundsPerCase; r++)
+            {
+                s.RollForRound();
+                s.EndRoundEarly();
+            }
             string wrong = run.Suspects.First(id => id != c.CorrectVote);
             Assert.False(run.ResolveTrial(wrong));
             Assert.Equal(RunPhase.GameOver, run.Phase);

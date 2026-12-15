@@ -47,8 +47,7 @@ namespace MysteryGame
         [SerializeField] private string musicPromptResource = "Data/music_system_prompt";
 
         [Header("Game Master")]
-        [Tooltip("Off = every agent offline (scripted). On = each agent's LLM from llm_config.json / env keys " +
-                 "(see data/llm/README.md), with the offline version as automatic fallback.")]
+        [Tooltip("Off = every agent offline (scripted). On = local Ollama from llm_config.json, with the offline version as automatic fallback.")]
         [SerializeField] private bool useLlm = true;
         [Tooltip("0 = random every run")]
         [SerializeField] private int seed = 0;
@@ -56,7 +55,7 @@ namespace MysteryGame
         [SerializeField] private int mockLatencyMs = 1500;
         [Tooltip("Demo safety: fixed d6 sequence (empty = real random dice)")]
         [SerializeField] private int[] demoDice = new int[0];
-        [Tooltip("Live images for the crime scene and key clues from the providers in data/llm/image_config.json (local SD, Kaggle, Pollinations); falls back to the room art")]
+        [Tooltip("Live images for the crime scene and key clues via Cloudflare FLUX.2 klein 4B; falls back to room art if unavailable")]
         [SerializeField] private bool useLiveImages = true;
         [Tooltip("Animal Crossing-style gibberish voices for every dialogue line (synthesised, no model or network)")]
         [SerializeField] private bool animaleseVoices = true;

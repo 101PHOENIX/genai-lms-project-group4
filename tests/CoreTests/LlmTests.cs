@@ -138,6 +138,22 @@ namespace CoreTests
             Assert.Empty(CaseValidator.Validate(c, ctx));
         }
 
+        [Fact]
+        public void Repair_rebuilds_truth_summary_from_canonical_case_facts()
+        {
+            var ctx = Repo.Context();
+            var c = Repo.Sample();
+            c.truth_summary = "Mario was jealous of someone and used a different weapon.";
+
+            var repairs = CaseValidator.Repair(c, ctx);
+
+            Assert.Equal(c.CanonicalTruthSummary(ctx), c.truth_summary);
+            Assert.Contains(repairs, repair => repair.Contains("truth_summary rebuilt from canonical case facts"));
+            Assert.Contains("Jesús killed Mario at Library at 23:40 using a heavy brass library bookend.", c.truth_summary);
+            Assert.Contains(c.motive, c.truth_summary);
+            Assert.Equal(c.CanonicalKillerSecret(ctx), c.npc_secrets.Single(s => s.character == c.killer).secret);
+        }
+
         [Theory]
         [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)]
         public void Mock_cases_have_no_fatal_issue(int seed)
@@ -145,6 +161,9 @@ namespace CoreTests
             var ctx = Repo.Context();
             var c = new MockGameMaster(seed).BuildCase(ctx);
             Assert.False(CaseValidator.HasFatal(CaseValidator.Validate(c, ctx)));
+            Assert.Equal(c.CanonicalTruthSummary(ctx), c.truth_summary);
+            if (!c.IsSuicide)
+                Assert.Equal(c.CanonicalKillerSecret(ctx), c.npc_secrets.Single(s => s.character == c.killer).secret);
         }
 
         [Fact]
@@ -476,17 +495,29 @@ namespace CoreTests
         }
 
         [Fact]
+        public void Case_without_an_accessible_culprit_clue_at_the_scene_is_rejected()
+        {
+            var c = Repo.Sample();
+            foreach (var clue in c.key_clues.Where(k => k.location == c.crime_location && k.points_to == c.killer))
+                clue.location = "infirmary";
+
+            var issues = CaseValidator.Validate(c, Repo.Context());
+            Assert.Contains(issues, issue => issue.Severity == IssueSeverity.Fatal &&
+                                             issue.Message.Contains("culprit-pointing key clue at the crime scene"));
+        }
+
+        [Fact]
         public async Task Keyless_pollinations_never_tries_a_case_file_but_does_dialogue()
         {
-            var http = new FakeHttp().Reply(200, Repo.OpenAi("{\"speaker\":\"narrator\",\"reply\":\"Dust everywhere.\",\"trust_change\":0,\"revealed_clues\":[]}"));
+            var http = new FakeHttp().Reply(200, Repo.OpenAi("{\"speaker\":\"alba\",\"reply\":\"I'm doing well, thanks.\",\"trust_change\":0,\"revealed_clues\":[]}"));
             var client = new LlmClient(http, new StjCodec(), LlmProvider.Pollinations, null) { Backoff = _ => TimeSpan.Zero };
             var gm = new LlmGameMaster(client, new StjCodec(), CasePrompt, ActionPrompt, new MockGameMaster(2), seed: 1);
             var ctx = Repo.Context();
             var c = await gm.GenerateCase(ctx);
             Assert.Empty(http.Calls);
             Assert.False(CaseValidator.HasFatal(CaseValidator.Validate(c, ctx)));
-            var r = await gm.ResolveAction(new ActionRequest { Case = c, Context = ctx, DetectiveId = ctx.detective, Location = c.crime_location, Text = "look around" });
-            Assert.Equal("Dust everywhere.", r.reply);
+            var r = await gm.ResolveAction(new ActionRequest { Case = c, Context = ctx, DetectiveId = ctx.detective, Location = c.crime_location, TargetNpc = "alba", Text = "How are you?" });
+            Assert.Equal("I'm doing well, thanks.", r.reply);
             Assert.Single(http.Calls);
             Assert.True(client.Label.EndsWith("dialogue only"));
         }
@@ -508,20 +539,20 @@ namespace CoreTests
         };
 
         [Fact]
-        public async Task Only_engine_approved_clues_are_revealed()
+        public async Task Inspection_reveals_case_file_clues_without_relying_on_the_llm()
         {
             var c = Repo.Sample();
-            // LLM tries to hand out a clue from another room (k2) and a made-up id.
-            var http = new FakeHttp().Reply(200, Repo.Gemini("{\"speaker\":\"narrator\",\"reply\":\"You find a log and a bookend.\",\"trust_change\":1,\"revealed_clues\":[\"k1\",\"k2\",\"zz\"],\"expression\":\"happy\"}"));
+            // Inspection is local: a model response cannot prevent the engine from finding evidence.
+            var http = new FakeHttp().Reply(200, Repo.Gemini("{\"speaker\":\"narrator\",\"reply\":\"You find nothing.\",\"trust_change\":0,\"revealed_clues\":[]}"));
             var r = await Gm(http).ResolveAction(Inspect(c, "library"));
-            Assert.Equal(new[] { "k1" }, r.revealed_clues);
-            Assert.Equal(0, r.trust_change);          // inspecting never changes trust
+            Assert.Contains("k1", r.revealed_clues);
+            Assert.DoesNotContain("k2", r.revealed_clues);
+            Assert.InRange(r.revealed_clues.Count, 1, 2);
+            Assert.Equal(0, r.trust_change);
             Assert.Equal("neutral", r.expression);
             Assert.Equal(ActionResult.Narrator, r.speaker);
-            // the LLM only saw what may be revealed here
-            Assert.Contains("Torn sign-out log", http.Calls[0].body);
-            Assert.DoesNotContain("laundry basket", http.Calls[0].body);
-            Assert.DoesNotContain("Killed Mario", http.Calls[0].body);
+            Assert.Contains("sign-out log", r.reply);
+            Assert.Empty(http.Calls);
         }
 
         [Fact]

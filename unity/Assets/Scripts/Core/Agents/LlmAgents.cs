@@ -134,8 +134,7 @@ namespace MysteryGame.Core.Agents
                 detective = ctx.NameOf(ctx.detective),
                 survivors = (survivors ?? new List<string>()).Select(ctx.NameOf).ToList(),
                 solved_cases = (solved ?? new List<CaseFile>()).Select(c =>
-                    $"Case {c.case_number} ({c.case_type}): victim {ctx.NameOf(c.victim)}" +
-                    (c.IsSuicide ? "" : $", killer {ctx.NameOf(c.killer)}") + $". {c.truth_summary}").ToList(),
+                    $"Case {c.case_number} ({c.case_type}): {c.CanonicalTruthSummary(ctx)}").ToList(),
             };
             var r = await Ask<EndingOutput>(JsonCodec.ToJson(input), 2);
             if (r == null || string.IsNullOrWhiteSpace(r.ending))

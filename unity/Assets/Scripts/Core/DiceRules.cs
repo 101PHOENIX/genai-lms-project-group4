@@ -26,14 +26,14 @@ namespace MysteryGame.Core
     {
         // Action point costs: talking is cheap so conversations can breathe; interacting with the world costs more.
         public const int TalkCost = 1;
-        public const int InspectCost = 2;
+        public const int InspectCost = 1;
         public const int SkillCost = 3;
 
         public static RoundAllowance ForRoll(int roll)
         {
             switch (roll)
             {
-                case 1: return new RoundAllowance(1, ActionTier.LostTurn, 0, 0, false, false);
+                case 1: return new RoundAllowance(1, ActionTier.Basic, 2, 15, false, false);
                 case 2:
                 case 3: return new RoundAllowance(roll, ActionTier.Basic, roll + 1, 15, false, false);      // 3-4 AP
                 case 4:
@@ -43,7 +43,7 @@ namespace MysteryGame.Core
             }
         }
 
-        /// <summary>Action points an action costs: a skill 3, inspecting the room 2, talking to someone 1.</summary>
+        /// <summary>Action points an action costs: a skill 3, inspecting the room 1, talking to someone 1.</summary>
         public static int Cost(bool talksToNpc, bool usesOwnSkill, bool asksNpcSkill) =>
             usesOwnSkill || asksNpcSkill ? SkillCost : talksToNpc ? TalkCost : InspectCost;
     }

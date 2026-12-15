@@ -32,7 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_case import parse_llm_json, validate  # noqa: E402
 
 ROUNDS = 7
-ACTIONS_PER_ROLL = {1: 0, 2: 1, 3: 1, 4: 1, 5: 1, 6: 2}
+# Each location visit or conversation costs one action point; skill actions are excluded by the solver.
+ACTIONS_PER_ROLL = {1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 8}
 EXTRA_FILTER_WORDS = ["blade", "dagger", "weapon", "strangl", "choke", "dying", "death", "died",
                       "slash", "rope", "noose", "overdose", "pills", "gunshot", "bullet", "victim"]
 DERIVATIVE = [r"a body has been discovered", r"ding[- ]?dong", r"class trial", r"punishment time"]
@@ -122,7 +123,7 @@ def audit(case: dict, ctx: dict) -> dict:
         "p_enough_actions": round(p_at_least(n), 3),
         "full_evidence_actions": full,
         "p_full_evidence": round(p_at_least(full), 3),
-        "proof_at_crime_scene": at_scene >= 2,
+        "proof_at_crime_scene": at_scene >= 1,
         "culprit_margin": to_culprit - rival,
         "culprit_share": round(to_culprit / len(kc), 2) if kc else 0.0,
         "skill_locked": sum(1 for k in kc if k.get("requires_skill")),

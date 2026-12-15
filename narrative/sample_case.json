@@ -8,7 +8,7 @@
   "motive": "Mario discovered that Jesús forged the entrance exam that got him into the school and threatened to tell the Host.",
   "crime_location": "library",
   "time_of_death": "23:40",
-  "truth_summary": "Jesús asked Mario to meet in the library at 23:30 to 'talk it over'. When Mario refused to stay quiet, Jesús struck him with a brass bookend from the history shelf. He wiped the bookend, hid it in the infirmary laundry basket and tore the page of the sign-out log that showed his name. He then planted Ángela's apron button near the body.",
+  "truth_summary": "Jesús killed Mario at Library at 23:40 using a heavy brass library bookend. Motive: Mario discovered that Jesús forged the entrance exam that got him into the school and threatened to tell the Host.",
   "crime_scene_prompt": "unconscious anime boy with curly brown hair lying face down between tall library bookshelves, toppled wooden chair, scattered books, splashes of dark red liquid on the floor, green desk lamps, dramatic shadows",
   "host_announcement": "Ding-dong! A body has been discovered in the Library! The investigation begins... now!",
   "autopsy": {
@@ -38,7 +38,7 @@
     {"id": "f2", "location": "dorm_andrea", "description": "A photo of Mario with his face scratched out, tucked into a seed packet.", "planted_by": "marco", "points_to": "andrea"}
   ],
   "npc_secrets": [
-    {"character": "jesus", "alibi": "I was asleep in my dorm from 22:30.", "is_lying": true, "secret": "Killed Mario to protect his forged exam.", "knows": ["k1", "k2"]},
+    {"character": "jesus", "alibi": "I was asleep in my dorm from 22:30.", "is_lying": true, "secret": "I killed Mario because Mario discovered that Jesús forged the entrance exam that got him into the school and threatened to tell the Host.", "knows": ["k1", "k2"]},
     {"character": "angela", "alibi": "Cleaning the kitchen until midnight.", "is_lying": false, "secret": "Lost an apron button earlier that day in the hallway.", "knows": ["m1"]},
     {"character": "marco", "alibi": "Praying alone in the chapel.", "is_lying": true, "secret": "Had a grudge against Andrea and planted the scratched photo to frame her.", "knows": ["f2"]},
     {"character": "chechu", "alibi": "In bed all night.", "is_lying": true, "secret": "Was practising in the dance room after curfew; saw Jesús pass by at 23:25.", "knows": ["m3", "k1"]},

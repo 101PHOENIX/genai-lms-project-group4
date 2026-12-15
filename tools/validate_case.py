@@ -150,6 +150,8 @@ def validate(case: dict, ctx: dict) -> tuple[list[str], list[str]]:
             logic.append(f"key clue {c['id']} image_prompt not filter-safe: {bad}")
     if to_culprit < 2:
         logic.append(f"only {to_culprit} key clue(s) point to the culprit (need >= 2)")
+    if not any(c.get("location") == case["crime_location"] and c.get("points_to") == culprit and not c.get("requires_skill") for c in kc):
+        logic.append("no immediately accessible culprit-pointing key clue at the crime scene")
     if skill_locked > 2:
         logic.append(f"{skill_locked} skill-locked key clues (max 2)")
 

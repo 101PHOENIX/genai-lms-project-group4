@@ -136,7 +136,7 @@ namespace MysteryGame.Core
         public int round, rounds_left;
         public int clues_found, key_clues_found, key_clues_total;
         public int lowest_trust;              // -2..+2 among the suspects
-        public string last_event;             // e.g. "rolled a 1 (lost turn)", "found key clue", "entered the trial"
+        public string last_event;             // e.g. "rolled a 1 (few actions)", "found key clue", "entered the trial"
         public string current_track;
         public List<string> allowed = new List<string>();
     }

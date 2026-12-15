@@ -409,7 +409,7 @@ namespace MysteryGame.UI
             {
                 if (!G.LastRoll.HasValue) return "";
                 var a = G.LastRoll.Value;
-                string head = a.Roll == 1 ? "<color=#FF4D4D>LOST TURN</color>" : a.Roll == 6 ? "<color=#FFD166>MASTER ROLL!</color>" : $"YOU ROLLED A {a.Roll}";
+                string head = a.Roll == 1 ? "<color=#FFD166>LOW ROLL</color>" : a.Roll == 6 ? "<color=#FFD166>MASTER ROLL!</color>" : $"YOU ROLLED A {a.Roll}";
                 return $"{head}\n<size=24>{GameController.Describe(a)}</size>";
             }, landed: () => { _rolledAt = Time.unscaledTime; Refresh(); });
         }

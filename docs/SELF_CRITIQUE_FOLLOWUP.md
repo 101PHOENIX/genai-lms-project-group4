@@ -1,12 +1,12 @@
 # Jury self-critique (25 Nov): what we did with each point
 
 Annex for the Moodle PDF. The source is `docs/self_critique_jury.pdf`, four jurors with High,
-Medium and Low objections. Status as of 11 Dec 2026: **Done** (fixed, with evidence),
+Medium and Low objections. Status as of 15 Dec 2026: **Done** (fixed, with evidence),
 **Partly** (reduced, still visible) or **Open** (not addressed).
 
 | Juror | Objection | Priority | Status | What changed · evidence |
 | --- | --- | --- | --- | --- |
-| 1 Game design | Luck decides more than deduction | High | Partly | Action points instead of one action per roll: a roll of 2–6 gives 3–8 AP; talking costs 1, inspecting 2 and a skill 3 (`DiceRules.cs`). A 1 still wastes the round |
+| 1 Game design | Luck decides more than deduction | High | Partly | A roll of 1–6 gives 2–8 AP; talking and inspecting cost 1, a skill costs 3 (`DiceRules.cs`). A 1 no longer wastes the round |
 | 1 | No climax | High | Done | The Host agent writes a class-trial debate before the vote (P-009, `host_system_prompt.md`) |
 | 1 | A wrong vote is total defeat | High | Open | A wrong vote still ends the run |
 | 1 | Asking for an NPC's skill is almost impossible | Medium | Partly | Needs a roll of 4+ and trust > 0. Since 11 Dec the skill owner waits in the room of the clue their skill opens (`Whereabouts.SkillOwnersAtClues`) |

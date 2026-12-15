@@ -56,7 +56,7 @@ namespace CoreTests
         {
             var s = new StjCodec().FromJson<LlmSettings>(Repo.Read("data/llm/llm_config.example.json"));
             foreach (var name in LlmSettings.AgentNames)
-                Assert.Equal("huggingface", s.ForAgent(name).provider);
+                Assert.Equal("ollama", s.ForAgent(name).provider);
             Assert.False(string.IsNullOrEmpty(s.ForAgent("dialogue").model));
             Assert.Equal(Repo.Read("data/llm/llm_config.example.json"), Repo.Read("unity/Assets/StreamingAssets/llm_config.example.json"));
         }
@@ -136,17 +136,30 @@ namespace CoreTests
         }
 
         [Fact]
-        public void One_key_runs_all_four_agents_and_offline_agents_stay_offline()
+        public void Cloud_provider_configuration_keeps_all_agents_offline()
         {
+            var http = new FakeHttp();
             var s = new LlmSettings { api_key = "gsk_k" };
             s.agents.music = new AgentSettings { provider = "offline" };
-            var set = AgentFactory.Build(s, new FakeHttp(), new StjCodec(), _ => null, Prompts());
-            Assert.IsType<LlmGameMaster>(set.Cases);
-            Assert.IsType<StoryAgent>(set.Story);
-            Assert.IsType<HostAgent>(set.Host);
+            var set = AgentFactory.Build(s, http, new StjCodec(), _ => null, Prompts());
+            Assert.IsType<MockGameMaster>(set.Cases);
+            Assert.IsType<OfflineStoryTeller>(set.Story);
+            Assert.IsType<OfflineHost>(set.Host);
             Assert.IsType<RuleMusicDirector>(set.Music);
-            Assert.Contains("Groq", set.Labels["dialogue"]);
-            Assert.Contains("Dialogue (BuLLe)", set.Summary());
+            Assert.All(new[] { "plot", "cases", "dialogue", "host" },
+                agent => Assert.Contains("only a local LLM is allowed", set.Labels[agent]));
+            Assert.Empty(http.Calls);
+        }
+
+        [Fact]
+        public void Remote_openai_compatible_endpoint_is_rejected()
+        {
+            var s = new LlmSettings { provider = "openai", base_url = "https://api.example.com/v1", model = "remote-model" };
+            var http = new FakeHttp();
+            var set = AgentFactory.Build(s, http, new StjCodec(), _ => null, Prompts());
+            Assert.IsType<MockGameMaster>(set.Cases);
+            Assert.Contains("only a local LLM is allowed", set.Labels["dialogue"]);
+            Assert.Empty(http.Calls);
         }
 
         [Fact]
@@ -180,7 +193,7 @@ namespace CoreTests
 
             var cloud = AgentFactory.Build(new LlmSettings { api_key = "gsk_k" }, http, new StjCodec(), _ => null, Prompts());
             await cloud.WarmUp();
-            Assert.Equal(2, http.Calls.Count); // cloud agents never warm up (credits)
+            Assert.Equal(2, http.Calls.Count); // remote-only configs are rejected before warm-up
         }
 
         [Fact]
@@ -200,19 +213,18 @@ namespace CoreTests
         }
 
         [Fact]
-        public async Task Plot_and_dialogue_use_their_own_models()
+        public async Task Local_plot_and_dialogue_agents_use_their_own_models()
         {
-            // 401 = not retryable: no backoff waits, each agent still makes its first call
-            var http = new FakeHttp { Default = _ => new HttpResult { Status = 401, Body = "bad key" } };
-            var s = new LlmSettings { provider = "huggingface", api_key = "hf_k" };
-            s.agents.plot = new AgentSettings { model = "big/plot-model" };
-            s.agents.dialogue = new AgentSettings { model = "org/BuLLe" };
+            var http = new FakeHttp { Default = _ => new HttpResult { Status = 401, Body = "test failure" } };
+            var s = new LlmSettings { provider = "ollama", base_url = "http://localhost:11434/v1", model = "magerit-chat" };
+            s.agents.plot = new AgentSettings { model = "magerit-plot" };
+            s.agents.dialogue = new AgentSettings { model = "magerit-chat" };
             var set = AgentFactory.Build(s, http, new StjCodec(), _ => null, Prompts(), new MockGameMaster(3), seed: 1);
             var c = Repo.Sample();
-            await set.Dialogue.ResolveAction(new ActionRequest { Case = c, Context = Repo.SampleContext(), DetectiveId = "borja", Location = c.crime_location, Text = "look around", Round = 1, Tier = "Basic" });
+            await set.Dialogue.ResolveAction(new ActionRequest { Case = c, Context = Repo.SampleContext(), DetectiveId = "borja", Location = c.crime_location, TargetNpc = "alba", Text = "Where were you?", Round = 1, Tier = "Basic" });
             await set.Cases.GenerateCase(Repo.SampleContext());
-            Assert.Contains(http.Calls, x => x.body.Contains("\"model\":\"org/BuLLe\""));
-            Assert.Contains(http.Calls, x => x.body.Contains("\"model\":\"big/plot-model\""));
+            Assert.Contains(http.Calls, x => x.body.Contains("\"model\":\"magerit-chat\""));
+            Assert.Contains(http.Calls, x => x.body.Contains("\"model\":\"magerit-plot\""));
         }
 
         [Fact]
@@ -222,7 +234,7 @@ namespace CoreTests
             var gm = new LlmGameMaster(new LlmClient(http, new StjCodec(), LlmProvider.Groq, "gsk") { Backoff = _ => TimeSpan.Zero }, null,
                                        new StjCodec(), "case", "action", new MockGameMaster(1));
             var c = Repo.Sample();
-            var r = await gm.ResolveAction(new ActionRequest { Case = c, Context = Repo.SampleContext(), DetectiveId = "borja", Location = c.crime_location, Text = "search", Round = 1, Tier = "Basic" });
+            var r = await gm.ResolveAction(new ActionRequest { Case = c, Context = Repo.SampleContext(), DetectiveId = "borja", Location = c.crime_location, TargetNpc = "alba", Text = "Where were you?", Round = 1, Tier = "Basic" });
             Assert.False(string.IsNullOrEmpty(r.reply));
             Assert.Empty(http.Calls);
             Assert.Equal("Offline (scripted)", gm.DialogueLabel);
