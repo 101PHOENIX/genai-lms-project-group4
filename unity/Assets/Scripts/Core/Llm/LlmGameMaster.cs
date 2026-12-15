@@ -167,12 +167,23 @@ namespace MysteryGame.Core.Llm
                     if (r == null || string.IsNullOrWhiteSpace(r.reply)) continue;
                     var res = Sanitize(r, req, access);
                     var invented = NameGuard.Invented(res.reply, vocabulary, req.Context?.characters?.Select(ch => ch.name));
-                    if (invented.Count == 0) return res;
-                    LastCaseReport += "\naction: invented " + string.Join(", ", invented);
+                    bool english = EnglishGuard.IsEnglish(res.reply);
+                    if (invented.Count == 0 && english) return res;
+
+                    var fix = new List<string>();
+                    if (invented.Count > 0)
+                    {
+                        LastCaseReport += "\naction: invented " + string.Join(", ", invented);
+                        fix.Add("It named people or places that do not exist in this school: " + string.Join(", ", invented) +
+                                ". Only the people in `cast` and the places in `rooms` exist; if the NPC does not know, they say so.");
+                    }
+                    if (!english)
+                    {
+                        LastCaseReport += "\naction: reply not in English";
+                        fix.Add("It was not in English. Write `reply` in English only.");
+                    }
                     if (attempt == 2) break;
-                    user = first + "\n\nYour previous reply named people or places that do not exist in this school: " +
-                           string.Join(", ", invented) + ". Only the people in `cast` and the places in `rooms` exist. " +
-                           "Rewrite the reply without them: if the NPC does not know, they say so.";
+                    user = first + "\n\nYour previous reply was rejected. " + string.Join(" ", fix) + " Return the corrected JSON object.";
                 }
                 catch (FormatException) { /* try once more */ }
             }
@@ -400,6 +411,41 @@ namespace MysteryGame.Core.Llm
             foreach (char ch in w.Normalize(NormalizationForm.FormD))
                 if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark) sb.Append(char.ToLowerInvariant(ch));
             return sb.ToString();
+        }
+    }
+
+    /// <summary>
+    /// The game is in English. Small models often answer a Spanish question in Spanish whatever the prompt says, so
+    /// the engine counts common function words of each language: a reply with clearly more Spanish ones is rejected.
+    /// Names and single borrowed words ("¿Borja?", "patio") do not trip it.
+    /// </summary>
+    public static class EnglishGuard
+    {
+        private static readonly HashSet<string> Spanish = new HashSet<string>
+        {
+            "que", "qué", "el", "los", "las", "por", "con", "una", "pero", "está", "estaba", "estoy", "estás", "para",
+            "muy", "también", "cuando", "porque", "nada", "algo", "yo", "mi", "tú", "eso", "esto", "aquí", "del", "se",
+            "lo", "le", "es", "fue", "como", "sí", "vi", "sé", "hay", "ya", "su", "sus", "nos", "te", "un", "y", "de",
+            "en", "la", "ni", "puedo", "creo", "sabes", "nadie", "noche", "anoche",
+        };
+
+        private static readonly HashSet<string> English = new HashSet<string>
+        {
+            "the", "and", "was", "i", "you", "is", "to", "of", "it", "that", "in", "with", "but", "not", "at", "my",
+            "what", "he", "she", "we", "have", "did", "do", "there", "this", "were", "be", "on", "for", "a", "an",
+            "saw", "know", "don't", "didn't", "i'm", "your", "her", "his", "they", "just", "night", "nobody",
+        };
+
+        public static bool IsEnglish(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return true;
+            int es = 0, en = 0;
+            foreach (Match m in Regex.Matches(text.ToLowerInvariant(), @"\p{L}+(?:'\p{L}+)?"))
+            {
+                if (Spanish.Contains(m.Value)) es++;
+                if (English.Contains(m.Value)) en++;
+            }
+            return !(es >= 3 && es > en);
         }
     }
 

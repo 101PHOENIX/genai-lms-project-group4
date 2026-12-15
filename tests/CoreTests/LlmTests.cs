@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using MysteryGame.Core;
+using MysteryGame.Core.Agents;
 using MysteryGame.Core.Llm;
 
 namespace CoreTests
@@ -725,6 +726,51 @@ namespace CoreTests
             Assert.Empty(NameGuard.Invented(reply, vocabulary));   // without the cast it looks like an ordinary word
             Assert.Equal(new[] { name }, NameGuard.Invented(reply, vocabulary, ctx.characters.Select(c => c.name)));
             Assert.Empty(NameGuard.Invented("Hablo con ella cada día. Marco también.", vocabulary, ctx.characters.Select(c => c.name)));
+        }
+
+        // ------------------------------------------------------------------ English only + speed
+
+        [Fact]
+        public async Task Spanish_reply_is_asked_again_in_english()
+        {
+            var c = Repo.Sample();
+            var http = new FakeHttp()
+                .Reply(200, Npc("alba", "Estaba en la cafetería leyendo, no vi a nadie por la noche."))
+                .Reply(200, Npc("alba", "I was reading in the cafeteria. I didn't see anyone."));
+            var r = await Gm(http).ResolveAction(Talk(c, "alba", "¿Dónde estabas anoche?"));
+            Assert.Equal("I was reading in the cafeteria. I didn't see anyone.", r.reply);
+            Assert.Contains("not in English", http.Calls[1].body);
+        }
+
+        [Theory]
+        [InlineData("I was in the library. ¿Borja? Yes, I saw him at the patio door.", true)]
+        [InlineData("Honestly, I don't know. Ángela and Jesús were arguing.", true)]
+        [InlineData("Estaba en la cafetería leyendo, no vi a nadie.", false)]
+        [InlineData("No sé nada, Borja. Pregúntale a Marco, él estaba con Alba.", false)]
+        public void English_guard(string reply, bool english) => Assert.Equal(english, EnglishGuard.IsEnglish(reply));
+
+        [Fact]
+        public void Action_prompt_puts_per_turn_fields_last()
+        {
+            var c = Repo.Sample();
+            var req = Talk(c, "alba", "Hi", trust: 1);
+            string payload = Prompts.Action(req, ClueAccess.For(req), new StjCodec());
+            int npc = payload.IndexOf("\"npc\"", StringComparison.Ordinal);
+            foreach (var field in new[] { "\"trust\"", "\"round\"", "\"revealable\"", "\"recent_dialogue\"", "\"player_text\"" })
+                Assert.True(payload.IndexOf(field, StringComparison.Ordinal) > npc, field + " should come after the NPC");
+            Assert.DoesNotContain("locked_here", payload);
+            Assert.Contains("\"trust\":1", payload);
+        }
+
+        [Fact]
+        public void Dialogue_answers_are_capped_in_tokens()
+        {
+            var http = new FakeHttp().Reply(200, Repo.OpenAi("{}"));
+            var s = new LlmSettings { provider = "ollama", base_url = "http://localhost:11434/v1", model = "magerit-chat" };
+            var set = AgentFactory.Build(s, http, new StjCodec(), _ => null,
+                new AgentPrompts { Action = "a", Case = "c" });
+            _ = set.Dialogue.ResolveAction(Talk(Repo.Sample(), "alba", "Hello there")).Result;
+            Assert.Contains("\"max_tokens\":" + AgentFactory.DialogueMaxTokens, http.Calls[0].body);
         }
 
         [Fact]

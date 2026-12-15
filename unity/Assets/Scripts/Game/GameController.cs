@@ -447,7 +447,7 @@ namespace MysteryGame
                 Round = session.Round,
                 Tier = session.Current.HasValue ? session.Current.Value.Tier.ToString() : "Basic",
                 FoundClues = session.FoundClues.ToList(),
-                RecentDialogue = Log.Skip(Math.Max(0, Log.Count - 8))
+                RecentDialogue = Log.Skip(Math.Max(0, Log.Count - 6)) // enough for continuity; every line costs prompt time
                     .Where(e => e.Speaker != Host) // the Host's own lines taught small models to answer "HOST: HOST: ..."
                     .Select(e => (string.IsNullOrEmpty(SpeakerName(e.Speaker)) ? "Narrator" : SpeakerName(e.Speaker)) + ": " + e.Text).ToList(),
             };
