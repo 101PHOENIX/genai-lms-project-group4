@@ -447,7 +447,7 @@ namespace MysteryGame
                 Round = session.Round,
                 Tier = session.Current.HasValue ? session.Current.Value.Tier.ToString() : "Basic",
                 FoundClues = session.FoundClues.ToList(),
-                RecentDialogue = Log.Skip(Math.Max(0, Log.Count - 8))
+                RecentDialogue = Log.Skip(Math.Max(0, Log.Count - 6)) // enough for continuity; every line costs prompt time
                     .Where(e => e.Speaker != Host) // the Host's own lines taught small models to answer "HOST: HOST: ..."
                     .Select(e => (string.IsNullOrEmpty(SpeakerName(e.Speaker)) ? "Narrator" : SpeakerName(e.Speaker)) + ": " + e.Text).ToList(),
             };
@@ -662,10 +662,13 @@ namespace MysteryGame
         {
             if (HostVoice == null || Run == null) return;
             int epoch = _epoch;
+            var shown = Screen;
+            int? round = Session?.Round;
             string line;
             try { line = await HostVoice.Line(HostRequestFor(e, roll)); }
             catch (Exception ex) { Debug.LogException(ex); return; }
-            if (epoch != _epoch || string.IsNullOrWhiteSpace(line)) return;
+            if (epoch != _epoch || Screen != shown || string.IsNullOrWhiteSpace(line)) return;
+            if (roll != 0 && (round != Session?.Round || TrialPending)) return;
             AddLog(Host, line);
             RaiseChanged();
         }
@@ -721,6 +724,12 @@ namespace MysteryGame
                 current_track = GameAudio.CurrentTrack ?? "",
                 allowed = MusicTracks.AllowedOn(screen),
             };
+            // The incident opens before StartCase replaces the previous case's session.
+            if (screen == "incident")
+            {
+                st.rounds_left = CaseSession.RoundsPerCase;
+                return st;
+            }
             var s = Session;
             if (s != null)
             {
@@ -746,10 +755,11 @@ namespace MysteryGame
             if (screen == null) return;
             var state = MusicStateFor(screen, lastEvent);
             string rules = MusicTracks.ByRules(state);
+            int ask = ++_musicAsk, epoch = _epoch;
+            MusicReason = null;
             if (rulesFirst || MusicDirector == null || MusicDirector is RuleMusicDirector) GameAudio.Music(rules);
             if (MusicDirector == null || MusicDirector is RuleMusicDirector) return;
 
-            int ask = ++_musicAsk, epoch = _epoch;
             var shown = Screen;
             MusicChoice choice = null;
             try { choice = await MusicDirector.Choose(state); }
@@ -875,6 +885,8 @@ namespace MysteryGame
         private void SetScreen(GameScreen s)
         {
             Screen = s;
+            MusicReason = null;
+            if (s == GameScreen.Title) Animalese.Stop();
             switch (s)
             {
                 case GameScreen.Title: case GameScreen.CharacterSelect: GameAudio.Music(GameAudio.Exploration); break;

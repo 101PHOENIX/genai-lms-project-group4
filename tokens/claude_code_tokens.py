@@ -29,6 +29,7 @@ SECRETS = [
     r"sk-[A-Za-z0-9_\-]{20,}",              # OpenAI-style
     r"\b[0-9a-f]{32}\b",                    # Cloudflare account id and other 32-hex ids
     r"[\w.+-]+@[\w-]+\.[\w.-]+",            # e-mail addresses
+    r"\+\d{1,3}[\s-]?\d{2,4}(?:[\s-]?\d{2,4}){2,4}",  # phone numbers (pasted chat messages)
     r"(?i)(token|api[_ ]?key|secret|password)(\s*(id)?\s*[:=]\s*)\S{8,}",
 ]
 
@@ -41,6 +42,9 @@ def redact(text):
 
 def prompt_text(d):
     """The developer's own words in a user line, or None if the line is not a typed prompt."""
+    a = d.get("attachment") if d.get("type") == "attachment" else None
+    if isinstance(a, dict) and a.get("type") == "queued_command" and (a.get("origin") or {}).get("kind") == "human":
+        return (a.get("prompt") or "").strip() or None   # typed while Claude was working, delivered mid-turn
     if d.get("type") != "user" or d.get("isMeta") or d.get("isSidechain") or d.get("isCompactSummary"):
         return None
     c = (d.get("message") or {}).get("content")

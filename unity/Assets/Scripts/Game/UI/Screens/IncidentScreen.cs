@@ -146,7 +146,7 @@ namespace MysteryGame.UI
         private const float Every = 6f, Fade = 0.35f;
         private static readonly string[] Tips =
         {
-            "Roll the dice first: a higher roll gives you more action points and longer actions this round.",
+            "Roll the dice first. A 1 costs you the round. Higher rolls give you more action points and longer actions.",
             $"Talking to someone costs {DiceRules.TalkCost} AP, inspecting a room {DiceRules.InspectCost} AP, a special skill {DiceRules.SkillCost} AP. Plan the round before you spend.",
             "Compare every alibi with the time of death in the autopsy report. Whoever lies about the hour is hiding something.",
             "Inspect the crime scene early: the strongest evidence is usually where the body was found.",

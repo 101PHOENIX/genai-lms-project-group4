@@ -195,6 +195,8 @@ namespace MysteryGame.Core.Llm
         public float Temperature { get; set; }
         /// <summary>Attempts per call on 429/5xx/timeouts.</summary>
         public int MaxAttempts { get; set; } = 3;
+        /// <summary>Most tokens one answer may use (0 = the server's limit). Caps a runaway reply on a slow local model.</summary>
+        public int MaxTokens { get; set; }
         /// <summary>Wait before retry n (1-based). Free tiers allow ~1 request / 15 s. Tests set it to zero.</summary>
         public Func<int, TimeSpan> Backoff { get; set; } = n => TimeSpan.FromSeconds(4 * n);
 
@@ -320,6 +322,7 @@ namespace MysteryGame.Core.Llm
             body = "{\"model\":" + Json.Str(Model) +
                    ",\"messages\":[{\"role\":\"system\",\"content\":" + Json.Str(system) + "},{\"role\":\"user\",\"content\":" + Json.Str(user) + "}]" +
                    ",\"temperature\":" + temp +
+                   (MaxTokens > 0 ? ",\"max_tokens\":" + MaxTokens : "") +
                    (seed.HasValue && Provider == LlmProvider.Pollinations ? ",\"seed\":" + seed.Value : "") +
                    (jsonMode ? ",\"response_format\":{\"type\":\"json_object\"}" : "") + "}";
         }

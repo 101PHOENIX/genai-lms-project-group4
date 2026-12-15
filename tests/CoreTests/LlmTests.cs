@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using MysteryGame.Core;
+using MysteryGame.Core.Agents;
 using MysteryGame.Core.Llm;
 
 namespace CoreTests
@@ -639,6 +640,137 @@ namespace CoreTests
             Assert.Contains("Saw the infirmary door open", payload);   // her own secret
             Assert.DoesNotContain("forged exam", payload);             // the killer's secret / truth
             Assert.DoesNotContain("truth_summary", payload);
+        }
+
+        // ------------------------------------------------------------------ invented names (NameGuard)
+
+        private static string Npc(string npc, string reply) =>
+            Repo.Gemini("{\"speaker\":\"" + npc + "\",\"reply\":" + JsonSerializer.Serialize(reply) + ",\"trust_change\":0,\"revealed_clues\":[],\"expression\":\"neutral\"}");
+
+        [Fact]
+        public void Action_prompt_lists_the_whole_cast_and_the_rooms()
+        {
+            var c = Repo.Sample();
+            var req = Talk(c, "alba", "Who did you see?");
+            var payload = JsonDocument.Parse(Prompts.Action(req, ClueAccess.For(req), new StjCodec())).RootElement;
+            var cast = payload.GetProperty("cast").EnumerateArray().Select(e => e.GetString()).ToList();
+            Assert.Equal(Repo.Context().characters.Count, cast.Count);
+            Assert.Contains("Borja: Detective", cast);
+            Assert.Contains(cast, x => x.EndsWith("victim (dead)"));
+            var rooms = payload.GetProperty("rooms").EnumerateArray().Select(e => e.GetString()).ToList();
+            Assert.Equal(Repo.Context().locations.Count, rooms.Count);
+            Assert.Contains(Repo.Context().DisplayLocation("library"), rooms);
+        }
+
+        [Fact]
+        public async Task Invented_name_is_asked_again_with_the_real_cast()
+        {
+            var c = Repo.Sample();
+            var http = new FakeHttp()
+                .Reply(200, Npc("alba", "I saw Lucía near the library with Mr. Tanaka."))
+                .Reply(200, Npc("alba", "I saw Marco near the library, but I did not see his face."));
+            var r = await Gm(http).ResolveAction(Talk(c, "alba", "Who did you see last night?"));
+            Assert.Equal("I saw Marco near the library, but I did not see his face.", r.reply);
+            Assert.Equal(2, http.Calls.Count);
+            Assert.Contains("Tanaka", http.Calls[1].body);   // the retry names what was wrong
+            Assert.Contains("do not exist in this school", http.Calls[1].body);
+        }
+
+        [Fact]
+        public async Task Invented_name_twice_falls_back_offline()
+        {
+            var c = Repo.Sample();
+            var http = new FakeHttp()
+                .Reply(200, Npc("alba", "Lucía was there."))
+                .Reply(200, Npc("alba", "Honestly, it was Lucía."));
+            var gm = Gm(http);
+            var r = await gm.ResolveAction(Talk(c, "alba", "Who did you see?"));
+            Assert.DoesNotContain("Lucía", r.reply);
+            Assert.Equal(2, http.Calls.Count);
+            Assert.False(string.IsNullOrEmpty(r.reply));
+        }
+
+        [Theory]
+        [InlineData("I was in the library with Marco until 23:00.")]
+        [InlineData("Angela and Jesus were arguing in Alba's Bedroom.")]   // no accents, possessive
+        [InlineData("Ángela me dijo que vio a Jesús en la Library.")]
+        [InlineData("No. Will you stop asking? May I go now?")]             // ordinary words that are also names
+        [InlineData("Nobody. Honestly, Detective, I was asleep.")]
+        [InlineData("You think I did it, Detective? On a Monday night?")]
+        [InlineData("Borja, ok, I trust you. Magerit Highschool is scary at night.")]
+        public void Real_names_and_ordinary_words_pass(string reply)
+        {
+            var vocabulary = NameGuard.Vocabulary(Repo.Context(), Repo.Sample());
+            Assert.Empty(NameGuard.Invented(reply, vocabulary));
+        }
+
+        [Theory]
+        [InlineData("I saw Lucía near the gym.", "Lucía")]
+        [InlineData("Ask Mr. Tanaka, the janitor.", "Tanaka")]
+        [InlineData("Estaba con mi amiga Carmen en la cafetería.", "Carmen")]
+        [InlineData("Lucía estaba allí. La vi salir.", "Lucía")]            // a given name at the start of a sentence
+        [InlineData("I heard a noise. Kenji was shouting.", "Kenji")]
+        public void Made_up_names_are_caught(string reply, string name)
+        {
+            var vocabulary = NameGuard.Vocabulary(Repo.Context(), Repo.Sample());
+            Assert.Equal(new[] { name }, NameGuard.Invented(reply, vocabulary));
+        }
+
+        [Theory]
+        [InlineData("Todos están raros. Marcho está muy callado.", "Marcho")]   // seen live on magerit-chat
+        [InlineData("Pabl was there too. I think.", "Pabl")]
+        public void Misspelt_cast_names_are_caught_at_the_start_of_a_sentence(string reply, string name)
+        {
+            var ctx = Repo.Context();
+            var vocabulary = NameGuard.Vocabulary(ctx, Repo.Sample());
+            Assert.Empty(NameGuard.Invented(reply, vocabulary));   // without the cast it looks like an ordinary word
+            Assert.Equal(new[] { name }, NameGuard.Invented(reply, vocabulary, ctx.characters.Select(c => c.name)));
+            Assert.Empty(NameGuard.Invented("Hablo con ella cada día. Marco también.", vocabulary, ctx.characters.Select(c => c.name)));
+        }
+
+        // ------------------------------------------------------------------ English only + speed
+
+        [Fact]
+        public async Task Spanish_reply_is_asked_again_in_english()
+        {
+            var c = Repo.Sample();
+            var http = new FakeHttp()
+                .Reply(200, Npc("alba", "Estaba en la cafetería leyendo, no vi a nadie por la noche."))
+                .Reply(200, Npc("alba", "I was reading in the cafeteria. I didn't see anyone."));
+            var r = await Gm(http).ResolveAction(Talk(c, "alba", "¿Dónde estabas anoche?"));
+            Assert.Equal("I was reading in the cafeteria. I didn't see anyone.", r.reply);
+            Assert.Contains("not in English", http.Calls[1].body);
+        }
+
+        [Theory]
+        [InlineData("I was in the library. ¿Borja? Yes, I saw him at the patio door.", true)]
+        [InlineData("Honestly, I don't know. Ángela and Jesús were arguing.", true)]
+        [InlineData("Estaba en la cafetería leyendo, no vi a nadie.", false)]
+        [InlineData("No sé nada, Borja. Pregúntale a Marco, él estaba con Alba.", false)]
+        public void English_guard(string reply, bool english) => Assert.Equal(english, EnglishGuard.IsEnglish(reply));
+
+        [Fact]
+        public void Action_prompt_puts_per_turn_fields_last()
+        {
+            var c = Repo.Sample();
+            var req = Talk(c, "alba", "Hi", trust: 1);
+            string payload = Prompts.Action(req, ClueAccess.For(req), new StjCodec());
+            int npc = payload.IndexOf("\"npc\"", StringComparison.Ordinal);
+            foreach (var field in new[] { "\"trust\"", "\"round\"", "\"revealable\"", "\"recent_dialogue\"", "\"player_text\"" })
+                Assert.True(payload.IndexOf(field, StringComparison.Ordinal) > npc, field + " should come after the NPC");
+            Assert.DoesNotContain("locked_here", payload);
+            Assert.Contains("\"trust\":1", payload);
+        }
+
+        [Fact]
+        public void Dialogue_answers_are_capped_in_tokens()
+        {
+            var http = new FakeHttp().Reply(200, Repo.OpenAi("{}"));
+            var s = new LlmSettings { provider = "ollama", base_url = "http://localhost:11434/v1", model = "magerit-chat" };
+            var set = AgentFactory.Build(s, http, new StjCodec(), _ => null,
+                new AgentPrompts { Action = "a", Case = "c" });
+            _ = set.Dialogue.ResolveAction(Talk(Repo.Sample(), "alba", "Hello there")).Result;
+            Assert.Contains("\"max_tokens\":" + AgentFactory.DialogueMaxTokens, http.Calls[0].body);
         }
 
         [Fact]

@@ -10,7 +10,7 @@ namespace CoreTests
     public class DiceRulesTests
     {
         [Theory]
-        [InlineData(1, ActionTier.Basic, 2, 15, false, false)]
+        [InlineData(1, ActionTier.LostTurn, 0, 0, false, false)]
         [InlineData(2, ActionTier.Basic, 3, 15, false, false)]
         [InlineData(3, ActionTier.Basic, 4, 15, false, false)]
         [InlineData(4, ActionTier.Targeted, 5, 25, true, false)]
@@ -173,7 +173,7 @@ namespace CoreTests
         [Fact]
         public void Seven_rounds_then_trial_and_correct_vote_solves()
         {
-            // rolls: low, basic, targeted, master, basic, low, targeted
+            // rolls: lost, basic, targeted, master, basic, lost, targeted
             var s = new CaseSession(Sample(), "borja", Alive, new ScriptedDice(1, 2, 4, 6, 3, 1, 5));
             s.BeginInvestigation();
             for (int r = 1; r <= 7; r++)
@@ -191,17 +191,25 @@ namespace CoreTests
         }
 
         [Fact]
-        public void A_low_roll_still_allows_inspection_and_talking()
+        public void Rolling_one_loses_exactly_one_round()
         {
-            var s = new CaseSession(Sample(), "borja", Alive, new ScriptedDice(1));
+            var s = new CaseSession(Sample(), "borja", Alive, new ScriptedDice(1, 2));
             s.BeginInvestigation();
             var allowance = s.RollForRound();
 
-            Assert.Equal(2, allowance.Actions);
-            Assert.Equal(2, s.ActionsLeft);
+            Assert.Equal(ActionTier.LostTurn, allowance.Tier);
+            Assert.Equal(0, s.ActionsLeft);
+            Assert.Null(s.Current);
+            Assert.Equal(1, s.Round);
+            Assert.Equal(CaseSession.RoundsPerCase - 1, s.RoundsRemaining);
+            Assert.NotNull(s.CheckAction("Inspect the room"));
+            Assert.NotNull(s.CheckAction("Talk to someone", "jesus"));
+            Assert.Throws<System.InvalidOperationException>(() => s.CompleteAction(null, 0, null));
+
+            s.RollForRound();
+            Assert.Equal(2, s.Round);
+            Assert.Equal(3, s.ActionsLeft);
             Assert.Null(s.CheckAction("Inspect the room"));
-            s.CompleteAction(null, 0, null, DiceRules.InspectCost);
-            Assert.Equal(1, s.ActionsLeft);
             Assert.Null(s.CheckAction("Talk to someone", "jesus"));
         }
 
@@ -210,12 +218,9 @@ namespace CoreTests
         {
             var s = new CaseSession(Sample(), "borja", Alive, new ScriptedDice(1));
             s.BeginInvestigation();
-            for (int r = 0; r < 7; r++)
-            {
-                s.RollForRound();
-                s.EndRoundEarly();
-            }
+            for (int r = 0; r < CaseSession.RoundsPerCase; r++) s.RollForRound();
             Assert.Equal(CasePhase.Trial, s.Phase);
+            Assert.Throws<System.InvalidOperationException>(() => s.RollForRound());
             Assert.False(s.Vote("chechu"));
             Assert.Equal(CasePhase.GameOver, s.Phase);
         }
@@ -289,7 +294,7 @@ namespace CoreTests
             c.case_type = "suicide"; c.killer = null;
             var s = new CaseSession(c, "borja", Alive, new ScriptedDice(1));
             s.BeginInvestigation();
-            for (int r = 0; r < 7; r++) { s.RollForRound(); s.EndRoundEarly(); } // every roll now grants actions
+            for (int r = 0; r < CaseSession.RoundsPerCase; r++) s.RollForRound();
             Assert.True(s.Vote(CaseFile.SuicideVote));
             Assert.Equal(new[] { "mario" }, s.Eliminated().ToArray());
         }

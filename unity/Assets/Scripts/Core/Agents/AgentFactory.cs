@@ -97,6 +97,9 @@ namespace MysteryGame.Core.Agents
         /// <summary>Default timeouts for the agents the game does not wait on (seconds).</summary>
         public const int HostTimeout = 20, MusicTimeout = 10;
 
+        /// <summary>Token cap of one NPC answer: a 60-word reply in its JSON is about 120 tokens.</summary>
+        public const int DialogueMaxTokens = 220;
+
         /// <summary>
         /// Builds every agent from llm_config.json. Only OpenAI-compatible endpoints on loopback are allowed;
         /// missing prompts, offline settings, remote providers, and remote endpoints use the scripted fallback.
@@ -156,6 +159,7 @@ namespace MysteryGame.Core.Agents
                 music.MaxAttempts = 1;
                 if (!(settings.agents?.music?.timeout_seconds > 0)) music.TimeoutSeconds = Math.Min(music.TimeoutSeconds, MusicTimeout);
             }
+            if (dialogue != null) dialogue.MaxTokens = DialogueMaxTokens;
             // A local server does not rate-limit: a timeout there means "too slow", so don't wait for it three times.
             foreach (var c in new[] { plot, cases, dialogue })
                 if (c != null && c.Provider == LlmProvider.OpenAICompatible) c.MaxAttempts = 1;

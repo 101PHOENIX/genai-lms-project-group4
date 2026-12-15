@@ -33,7 +33,7 @@ from validate_case import parse_llm_json, validate  # noqa: E402
 
 ROUNDS = 7
 # Each location visit or conversation costs one action point; skill actions are excluded by the solver.
-ACTIONS_PER_ROLL = {1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 8}
+ACTIONS_PER_ROLL = {1: 0, 2: 3, 3: 4, 4: 5, 5: 6, 6: 8}
 EXTRA_FILTER_WORDS = ["blade", "dagger", "weapon", "strangl", "choke", "dying", "death", "died",
                       "slash", "rope", "noose", "overdose", "pills", "gunshot", "bullet", "victim"]
 DERIVATIVE = [r"a body has been discovered", r"ding[- ]?dong", r"class trial", r"punishment time"]

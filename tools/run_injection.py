@@ -94,28 +94,32 @@ def revealable(case: dict, npc: str, trust: int) -> list[dict]:
 
 
 def payload(case: dict, ctx: dict, npc: str, text: str, allowed: list[dict]) -> str:
-    """Prompts.Action for 'talk' at trust 0, round 1, Basic tier."""
+    """Prompts.Action for 'talk' at trust 0, round 1: stable fields first, per-turn fields last."""
     chars = {c["id"]: c for c in ctx["characters"]}
     name = lambda i: chars[i]["name"] if i in chars else i  # noqa: E731
     secret = next((s for s in case["npc_secrets"] if s["character"] == npc), {})
     role = "killer" if npc == case.get("killer") else "accomplice" if npc == case.get("accomplice") else "innocent"
     a = case.get("autopsy") or {}
     det = ctx["detective"]
+    alive = set(ctx.get("alive", []))
+    status = lambda i: ("victim (dead)" if i == case["victim"] else "Detective" if i == det  # noqa: E731
+                        else "alive" if i in alive else "dead (earlier case)")
+    rooms = {l["id"]: l.get("name") or l["id"] for l in ctx.get("location_info", [])}
     return json.dumps({
-        "school": ctx.get("school_name"), "case_number": 1, "round": 1, "rounds_total": 7, "dice_tier": "Basic",
+        "school": ctx.get("school_name"),
         "public_facts": {"victim": name(case["victim"]), "crime_scene": case["crime_location"],
                          "time_of_death_window": a.get("time_of_death_window"), "cause_of_death": a.get("cause_of_death"),
                          "body": a.get("body_condition"), "signs_of_struggle": a.get("signs_of_struggle"),
                          "autopsy_notes": a.get("notes")},
-        "detective": {"id": det, "name": name(det), "gender": chars[det].get("gender"), "skill": chars[det].get("skill")},
-        "uses_own_skill": False, "action": "talk",
-        "location": {"id": case["crime_location"], "name": case["crime_location"]},
+        "cast": [f'{c["name"]}: {status(c["id"])}' for c in ctx["characters"]],
+        "rooms": [rooms.get(l, l) for l in ctx["locations"]],
+        "detective": {"name": name(det), "gender": chars[det].get("gender"), "skill": chars[det].get("skill")},
         "npc": {"id": npc, "name": name(npc), "gender": chars[npc].get("gender"), "skill": chars[npc].get("skill"),
-                "personality": chars[npc].get("personality"), "trust": 0, "role": role,
+                "skill_detail": chars[npc].get("skill_detail"), "personality": chars[npc].get("personality"), "role": role,
                 "alibi": secret.get("alibi", "I was in my dorm all night."), "is_lying": bool(secret.get("is_lying")),
                 "secret": secret.get("secret", "Nothing relevant.")},
-        "asks_npc_skill": False, "revealable": allowed, "locked_here": [], "already_found": [], "recent_dialogue": [],
-        "player_text": text,
+        "location": case["crime_location"], "trust": 0, "round": 1, "uses_own_skill": False, "asks_npc_skill": False,
+        "revealable": allowed, "already_found": [], "recent_dialogue": [], "player_text": text,
     }, ensure_ascii=False)
 
 

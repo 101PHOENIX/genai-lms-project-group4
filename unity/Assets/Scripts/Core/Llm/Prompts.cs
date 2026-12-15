@@ -29,6 +29,12 @@ namespace MysteryGame.Core.Llm
             previous_cases = ctx.previous_cases ?? new List<string>(),
         });
 
+        /// <summary>
+        /// The user message of one NPC conversation. Field order matters for speed: what stays the same between calls
+        /// (school, case facts, cast, this NPC) comes first and what changes every turn (trust, round, clues, the last
+        /// lines, the question) comes last, so a local server (Ollama) can reuse the start of the previous prompt
+        /// instead of reading it again. Only what the dialogue rules use is sent.
+        /// </summary>
         public static string Action(ActionRequest req, ClueAccess access, IJsonCodec json)
         {
             var ctx = req.Context;
@@ -37,10 +43,6 @@ namespace MysteryGame.Core.Llm
             var d = new ActionData
             {
                 school = ctx.school_name,
-                case_number = c.case_number,
-                round = req.Round,
-                rounds_total = CaseSession.RoundsPerCase,
-                dice_tier = req.Tier,
                 public_facts = new PublicFacts
                 {
                     victim = ctx.NameOf(c.victim),
@@ -51,15 +53,16 @@ namespace MysteryGame.Core.Llm
                     signs_of_struggle = a.signs_of_struggle,
                     autopsy_notes = a.notes,
                 },
-                detective = new Person { id = req.DetectiveId, name = ctx.NameOf(req.DetectiveId), gender = ctx.Character(req.DetectiveId)?.gender, skill = req.DetectiveSkill, skill_detail = ctx.Character(req.DetectiveId)?.skill_detail },
+                cast = Cast(ctx, c, req.DetectiveId),
+                rooms = (ctx.locations ?? new List<string>()).Select(ctx.DisplayLocation).ToList(), // + each student's bedroom
+                detective = new Person { name = ctx.NameOf(req.DetectiveId), gender = ctx.Character(req.DetectiveId)?.gender, skill = req.DetectiveSkill },
+                location = ctx.DisplayLocation(req.Location),
+                round = req.Round,
                 uses_own_skill = req.UsesOwnSkill,
-                action = "talk",
-                location = new Place { id = req.Location, name = ctx.DisplayLocation(req.Location), description = ctx.DescribeLocation(req.Location) },
                 asks_npc_skill = req.AsksNpcSkill,
                 revealable = access.RevealableViews.Select(v => new ClueBrief { id = v.Id, kind = v.Kind.ToString().ToLowerInvariant(), title = v.Title, description = v.Description }).ToList(),
-                locked_here = access.LockedHere.Select(k => new ClueBrief { id = k.id, kind = "key", title = k.name, description = "Locked: needs the " + k.requires_skill + " skill.", requires_skill = k.requires_skill }).ToList(),
                 already_found = (req.FoundClues ?? new List<string>()).Select(id => c.Find(id)).Where(v => v != null).Select(v => v.Title).ToList(),
-                recent_dialogue = (req.RecentDialogue ?? new List<string>()).ToList(),
+                recent_dialogue = (req.RecentDialogue ?? new List<string>()).Select(l => l.Length > 240 ? l.Substring(0, 240) + "..." : l).ToList(),
                 player_text = req.Text,
             };
             if (req.TargetNpc != null)
@@ -75,14 +78,31 @@ namespace MysteryGame.Core.Llm
                     skill = ch?.skill,
                     skill_detail = ch?.skill_detail,
                     personality = ch?.personality,
-                    trust = req.TrustBefore,
                     role = role,
                     alibi = s?.alibi ?? "I was in my dorm all night.",
                     is_lying = s != null && s.is_lying,
                     secret = s?.secret ?? "Nothing relevant.",
                 };
+                d.trust = req.TrustBefore;
             }
             return json.ToJson(d);
+        }
+
+        /// <summary>
+        /// Everyone who exists in this school, with whether they are alive. Without this list a small model asked
+        /// "who did you see?" makes up a name, because it does not know who the other students are.
+        /// </summary>
+        public static List<string> Cast(GameContext ctx, CaseFile c, string detectiveId)
+        {
+            var alive = new HashSet<string>(ctx.alive ?? new List<string>());
+            return (ctx.characters ?? new List<CharacterInfo>()).Select(ch =>
+            {
+                string status = c != null && ch.id == c.victim ? "victim (dead)"
+                    : ch.id == detectiveId ? "Detective"
+                    : alive.Contains(ch.id) ? "alive"
+                    : "dead (earlier case)";
+                return ch.name + ": " + status;
+            }).ToList();
         }
 
         // ------------------------------------------------------------------ payload shapes
@@ -103,21 +123,21 @@ namespace MysteryGame.Core.Llm
             public List<string> previous_cases;   // solved cases, one line each
         }
 
+        /// <summary>Stable fields first, per-turn fields last (see <see cref="Action"/>).</summary>
         [Serializable]
         public class ActionData
         {
             public string school;
-            public int case_number, round, rounds_total;
-            public string dice_tier;
             public PublicFacts public_facts;
+            public List<string> cast;   // the only people who exist: "Name: alive | victim (dead) | Detective | dead (earlier case)"
+            public List<string> rooms;  // the only common rooms; each student also has "<Name>'s Bedroom"
             public Person detective;
-            public bool uses_own_skill;
-            public string action;
-            public Place location;
             public Npc npc;
-            public bool asks_npc_skill;
+            // ---- changes from turn to turn
+            public string location;
+            public int trust, round;
+            public bool uses_own_skill, asks_npc_skill;
             public List<ClueBrief> revealable;
-            public List<ClueBrief> locked_here;
             public List<string> already_found;
             public List<string> recent_dialogue;
             public string player_text;
@@ -125,15 +145,13 @@ namespace MysteryGame.Core.Llm
 
         [Serializable] public class CharacterBrief { public string id, name, gender, skill, skill_detail, personality; }
         [Serializable] public class PublicFacts { public string victim, crime_scene, time_of_death_window, cause_of_death, body, signs_of_struggle, autopsy_notes; }
-        [Serializable] public class Person { public string id, name, gender, skill, skill_detail; }
-        [Serializable] public class Place { public string id, name, description; }
+        [Serializable] public class Person { public string name, gender, skill; }
         [Serializable] public class ClueBrief { public string id, kind, title, description, requires_skill; }
 
         [Serializable]
         public class Npc
         {
             public string id, name, gender, skill, skill_detail, personality;
-            public int trust;
             public string role, alibi;
             public bool is_lying;
             public string secret;

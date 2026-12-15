@@ -2,7 +2,9 @@ using System;
 using System.Collections;
 using System.Threading.Tasks;
 using MysteryGame.Art;
+using MysteryGame.Audio;
 using MysteryGame.Core;
+using MysteryGame.Core.Agents;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -23,9 +25,50 @@ namespace MysteryGame.Tests
             var mock = new MockGameMaster(42);
             _g.CaseGenerator = mock;
             _g.GameMaster = mock;
+            _g.Story = new OfflineStoryTeller(42);
+            _g.HostVoice = new OfflineHost(42);
+            _g.MusicDirector = new RuleMusicDirector();
+            _g.ReactionWriter = new OfflineReactions();
             _g.DiceFactory = () => new ScriptedDice(6, 5, 2, 1, 6, 4, 3);
             _g.Images = new PlaceholderImageSource(); // no network in tests
             _g.BackToTitle();
+        }
+
+        [UnityTest]
+        public IEnumerator Intro_suppresses_voices_and_defers_music_changes_until_resume()
+        {
+            GameAudio.Pause(true);
+            try
+            {
+                Assert.IsFalse(Animalese.Active, "Host voice must be muted during the intro");
+                Animalese.Speak("host", "The case is ready.");
+                GameAudio.Music(GameAudio.Investigation);
+                GameAudio.Music(GameAudio.Trial);
+                yield return null;
+                foreach (var source in _g.GetComponents<AudioSource>())
+                    Assert.IsFalse(source.isPlaying);
+            }
+            finally { GameAudio.Pause(false); }
+            Assert.IsTrue(Animalese.Active);
+            Assert.AreEqual(GameAudio.Trial, GameAudio.CurrentTrack);
+            yield return new WaitForSecondsRealtime(1.1f);
+            var current = Array.Find(_g.GetComponents<AudioSource>(), s => s.clip != null && s.clip.name == GameAudio.Trial);
+            Assert.IsNotNull(current);
+            Assert.IsTrue(current.loop);
+            Assert.Greater(current.volume, 0f);
+            GameAudio.Music(GameAudio.Investigation);
+            GameAudio.Music(GameAudio.Trial);
+            Assert.Greater(current.volume, 0f, "reversing a fade should not restart the music from silence");
+        }
+
+        private sealed class RecordingMusicDirector : IMusicDirector
+        {
+            public MusicState Last;
+            public Task<MusicChoice> Choose(MusicState state)
+            {
+                Last = state;
+                return Task.FromResult<MusicChoice>(null);
+            }
         }
 
         [Test]
@@ -78,10 +121,17 @@ namespace MysteryGame.Tests
             Assert.AreEqual(GameScreen.Verdict, _g.Screen);
             Assert.IsTrue(_g.LastVerdictCorrect);
 
+            var music = new RecordingMusicDirector();
+            _g.MusicDirector = music;
             _g.ContinueAfterVerdict();
             yield return Until(() => !_g.Busy && _g.Session != null && _g.Session.Phase == CasePhase.Incident);
             Assert.AreEqual(2, _g.Run.CaseNumber);
             Assert.AreEqual(GameScreen.Incident, _g.Screen);
+            Assert.AreEqual("incident", music.Last.screen);
+            Assert.AreEqual(0, music.Last.round);
+            Assert.AreEqual(0, music.Last.clues_found);
+            Assert.AreEqual(CaseSession.RoundsPerCase, music.Last.rounds_left);
+            Assert.AreEqual(GameAudio.CrimeDiscovery, GameAudio.CurrentTrack);
         }
 
         [UnityTest]
@@ -98,8 +148,10 @@ namespace MysteryGame.Tests
             _g.Vote(wrong);
             Assert.IsFalse(_g.LastVerdictCorrect);
             Assert.AreEqual(RunPhase.GameOver, _g.Run.Phase);
+            Assert.AreEqual(GameAudio.GameOver, GameAudio.CurrentTrack);
             _g.ContinueAfterVerdict();
             Assert.AreEqual(GameScreen.Title, _g.Screen);
+            Assert.AreEqual(GameAudio.Exploration, GameAudio.CurrentTrack);
         }
 
         [UnityTest]

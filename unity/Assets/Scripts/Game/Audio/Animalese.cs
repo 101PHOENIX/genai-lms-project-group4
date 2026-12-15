@@ -25,7 +25,7 @@ namespace MysteryGame.Audio
         public static bool Enabled = true;
         public static Animalese Instance { get; private set; }
         /// <summary>True when lines are voiced, so the old single dialogue blip can stay silent.</summary>
-        public static bool Active => Enabled && Instance != null;
+        public static bool Active => Enabled && Instance != null && !GameAudio.Paused;
 
         private AudioSource _src;
         private AudioClip _clip;

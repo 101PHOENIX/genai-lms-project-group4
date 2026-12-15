@@ -132,9 +132,10 @@ namespace MysteryGame.UI
         public void Stop()
         {
             _wantPlay = false;
-            if (_player != null && _player.isPlaying) _player.Stop();
             if (!Playing) return;
             _overlay.gameObject.SetActive(false);
+            // Play may still be waiting for its first frame when the player skips the intro.
+            if (_player != null) _player.Stop();
             GameAudio.Pause(false);
         }
     }

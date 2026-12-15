@@ -62,7 +62,7 @@ prompts forbid inventing additional case facts.
 `audit_case.py` contains a small solver: the fewest actions (visit a location / question an
 NPC) needed to collect ≥ 2 key clues that point to the culprit, ignoring skill-locked clues.
 At least one immediately accessible culprit-pointing key clue is also required at the crime scene.
-The solver computes the **exact** probability that 7 d6 rounds (2, 3, 4, 5, 6, or 8 AP)
+The solver computes the **exact** probability that 7 d6 rounds (0, 3, 4, 5, 6, or 8 AP)
 give that many actions by
 enumerating all 6⁷ = 279,936 roll sequences once at import. This links the narrative output to
 the dice rules with a number, instead of an opinion.
