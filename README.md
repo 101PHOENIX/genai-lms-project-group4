@@ -11,8 +11,10 @@ Group 4 · GenAI & LMs practical project · UPM MUCD 2026-27
 | | |
 | --- | --- |
 | Repository | https://github.com/101PHOENIX/genai-lms-project-group4 |
-| Demo video (2–3 min) | _add the link_ |
-| Windows build | _add the GitHub Releases link_ |
+| Game intro (31 seconds) | [Watch the intro](unity/Assets/StreamingAssets/intro.mp4) |
+| Play on Windows | Open the project in Unity and press **Play** (see below). |
+| Final report | [Magerit Mystery (PDF)](docs/Magerit-Mystery.pdf) · [LaTeX source](docs/Magerit-Mystery.tex) |
+| Game overview | [One-page summary (PDF)](docs/Game-Overview.pdf) |
 | Moodle PDF outline | [`docs/SUBMISSION.md`](docs/SUBMISSION.md) |
 | Team and task distribution | [`docs/TASK_DISTRIBUTION.md`](docs/TASK_DISTRIBUTION.md) |
 
