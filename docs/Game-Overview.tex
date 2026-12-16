@@ -1,0 +1,110 @@
+﻿% !TEX program = xelatex
+% Compile twice with XeLaTeX, from docs/ or from the root of the source archive.
+% The archive carries the two game fonts, their licences and all referenced art.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm,top=23mm,bottom=22mm,headheight=16pt,headsep=13pt,footskip=29pt]{geometry}
+\usepackage{fontspec,graphicx,xcolor,tikz,booktabs,tabularx,ragged2e,fancyhdr}
+\usepackage[unicode,colorlinks=true,linkcolor=black]{hyperref}
+\IfFileExists{assets/BebasNeue-Regular.ttf}{%
+  \def\fontdir{assets/}
+  \graphicspath{{assets/}}
+}{%
+  \def\fontdir{../unity/Assets/Resources/Fonts/}
+  \graphicspath{{figures/}{../unity/Assets/Resources/UI/}{../unity/Assets/Resources/Host/}%
+    {../unity/Assets/Resources/Characters/}{../unity/Assets/Resources/Backgrounds/}%
+    {../data/visuals/intro/}{../baselines/20261210-1053-images-cloudflare/flux-2-klein-4b/}}
+}
+\setmainfont{XCharter-Roman.otf}[BoldFont=XCharter-Bold.otf,ItalicFont=XCharter-Italic.otf,BoldItalicFont=XCharter-BoldItalic.otf]
+\setsansfont{ChakraPetch-Regular.ttf}[Path=\fontdir,BoldFont=ChakraPetch-Bold.ttf,ItalicFont=ChakraPetch-Italic.ttf,BoldItalicFont=ChakraPetch-BoldItalic.ttf]
+\newfontfamily\displaytype{BebasNeue-Regular.ttf}[Path=\fontdir]
+\setmonofont{lmmono10-regular.otf}[Scale=.945]
+\definecolor{ink}{HTML}{14192B}
+\definecolor{night}{HTML}{101327}
+\definecolor{ash}{HTML}{46536B}
+\definecolor{rose}{HTML}{BC1656}
+\definecolor{hot}{HTML}{FF4488}
+\definecolor{ice}{HTML}{54E6F3}
+\definecolor{teal}{HTML}{006977}
+\definecolor{mist}{HTML}{EEF4F6}
+\definecolor{paper}{HTML}{FFFFFF}
+\hypersetup{pdftitle={Magerit Mystery},pdfauthor={Group 4, UPM MUCD},
+  pdfsubject={Game design and generative AI project report, December 2026},urlcolor=teal,linkcolor=teal}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.3pt}
+\setlength{\emergencystretch}{1.8em}
+\linespread{1.05}
+\raggedbottom
+\pagestyle{fancy}\fancyhf{}
+\newcommand{\running}{}
+\newcommand{\tagline}[1]{{\sffamily\bfseries\fontsize{9}{11}\selectfont\addfontfeatures{LetterSpace=6}#1}}
+\fancyhead[L]{\color{ink}\tagline{MAGERIT MYSTERY}\quad{\color{rose}\rule[.5pt]{15pt}{2.2pt}}}
+\fancyhead[R]{\color{ash}\tagline{\running}}
+\fancyfoot[L]{\color{ash}\sffamily\fontsize{9}{11}\selectfont UPM\quad / \quad MUCD\quad / \quad Generative AI and Language Models\quad / \quad Group 4}
+\fancyfoot[R]{\color{rose}\displaytype\fontsize{16}{18}\selectfont\ifnum\value{page}<10 0\fi\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\newcommand{\chapterpage}[4]{\clearpage\renewcommand{\running}{#1}%
+  \phantomsection\pdfbookmark[1]{#3}{sec:#4}\label{p:#4}%
+  {\color{rose}\tagline{#2}\par}\vspace{1.5pt}%
+  {\displaytype\fontsize{36}{37}\selectfont\color{ink}#3\par}\vspace{3pt}}
+\newcommand{\lead}[1]{{\fontsize{13}{17.1}\selectfont\color{ash}#1\par}\vspace{3pt}}
+\newcommand{\sub}[1]{\par\addvspace{9pt}{\sffamily\bfseries\fontsize{14}{16}\selectfont\color{teal}#1\par}\nobreak\vspace{-1pt}}
+\newcommand{\emphkey}[1]{{\color{rose}\sffamily\bfseries#1}}
+\newcommand{\captionline}[2]{\par\vspace{-2pt}{\sffamily\RaggedRight\fontsize{9.3}{11.8}\selectfont\color{ash}\textbf{\color{teal}#1}\quad#2\par}}
+\newcommand{\wide}[1]{\par\noindent\includegraphics[width=\linewidth]{#1}\par}
+\newcommand{\pic}[2]{\includegraphics[width=#1\linewidth]{#2}}
+\newcommand{\idea}[2]{\par\addvspace{7pt}\begingroup\setlength{\fboxsep}{10pt}%
+  \noindent\colorbox{mist}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\RaggedRight
+  {\color{rose}\tagline{#1}}\par\vspace{4pt}#2}}\par\endgroup}
+\newcommand{\quoteinput}[2]{\par\addvspace{6pt}\begingroup\setlength{\fboxsep}{10pt}%
+  \noindent\colorbox{night}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\RaggedRight
+  {\color{ice}\tagline{#1}}\par\vspace{5pt}\color{white}\fontsize{10.7}{13.5}\selectfont #2}}\par\endgroup}
+\newcommand{\repo}{https://github.com/101PHOENIX/genai-lms-project-group4}
+\newcommand{\revision}{dd26d83f3ea0a5d862b83d04655447cdc96bf976}
+\newcommand{\src}[2]{\href{\repo/blob/\revision/#1}{#2}}
+\newcommand{\folder}[2]{\href{\repo/tree/\revision/#1}{#2}}
+\newcommand{\core}[2]{\src{unity/Assets/Scripts/Core/#1.cs}{#2}}
+\newcommand{\game}[2]{\src{unity/Assets/Scripts/Game/#1.cs}{#2}}
+\newcommand{\promptfile}[2]{\src{narrative/#1_system_prompt.md}{#2}}
+\newcommand{\refs}[1]{\par\vfill{\color{mist!85!ink}\hrule height .7pt}\vspace{4pt}%
+  {\color{ash}\sffamily\fontsize{9.2}{11.6}\selectfont\RaggedRight{\bfseries\color{rose}Project sources}\quad #1\par}}
+\newcommand{\sep}{\enspace{\color{ash}/}\enspace}
+\newcommand{\tabstyle}{\sffamily\fontsize{10.2}{12.5}\selectfont\renewcommand{\arraystretch}{1.18}\setlength{\tabcolsep}{6pt}}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcommand{\thd}[1]{\textbf{\color{teal}#1}}
+\newcommand{\entry}[2]{\hyperref[p:#1]{\textbf{\pageref*{p:#1}}\,\enspace #2}}
+\newcommand{\commandline}[1]{{\ttfamily\fontsize{9.5}{12.5}\selectfont\detokenize{#1}}}
+\begin{document}
+\color{ink}
+\hypersetup{pdftitle={Magerit Mystery - Game overview},pdfsubject={The game in one page}}
+\renewcommand{\running}{GAME OVERVIEW}
+\fancyfoot[R]{\color{rose}\tagline{15 DEC 2026}}
+\pdfbookmark[0]{Magerit Mystery}{overview}
+{\color{rose}\tagline{A SINGLE-PLAYER DETECTIVE GAME}\par}\vspace{1.5pt}
+{\displaytype\fontsize{38}{39}\selectfont\color{ink}Magerit {\color{rose}Mystery}\par}\vspace{3pt}
+\lead{Ten students wake up inside Magerit Highschool. The doors are locked. A voice comes over the speakers, and a classmate is found dead. You have seven rounds to work out what happened before the Host calls everyone to a vote.}
+
+\begin{minipage}[c]{.61\linewidth}
+\textit{Magerit Mystery} is a single-player detective visual novel. You choose one of the ten students to play as the Detective. The other nine become your classmates. Any of them could be the first victim, a witness, an accomplice or the person you need to catch.
+
+\medskip
+You can go anywhere in the school, but every question and every search uses part of your turn. A die sets your budget. A good roll might let you ask a classmate to recover a deleted message. First, you have to earn their trust.
+\end{minipage}\hfill
+\begin{minipage}[c]{.355\linewidth}
+\pic{1}{host_neutral.png}
+\captionline{The Host}{The school’s winged showman announces each incident and calls the trial.}
+\end{minipage}
+
+\sub{What makes a suspect worth believing?}
+Suppose you find a button from the chef’s apron in the library. It looks incriminating until you notice that someone cut the thread. Was the chef there, or did someone want you to think so? You can question her in your own words, check her account against the time of death and decide where to search next.
+
+A nervous classmate may be hiding a broken curfew. A friendly one may have rehearsed a lie. You have to decide which details support each other and which are just different versions of the same story.
+
+\sub{Three cases, one way out}
+At each trial, the surviving suspects give their accounts. You cast the deciding vote. A mistake ends the game. A correct verdict changes who will be there to help you next time. Solve all three cases to discover why the Host locked the school.
+
+\idea{WHAT CHANGES WHEN YOU PLAY AGAIN}{The game can vary the people involved, the evidence, the conversations and the reason for the lockdown. With local AI enabled, a language model can write new material. Once a case begins, its solution stays fixed. The game also works offline with prewritten stories and cases assembled from templates.}
+\vfill
+{\sffamily\small\href{\repo/tree/\revision}{Explore the Unity project}\sep\src{INSTRUCTIONS.md}{Run the game}\par}
+\end{document}

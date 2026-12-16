@@ -103,7 +103,7 @@ options do not change the game's local-only LLM runtime.
 
 | KPI | Value | Evidence |
 | --- | --- | --- |
-| .NET tests (rules, validator, agents) | 164/164 pass (11 Dec) | `dotnet test tests/CoreTests` |
+| .NET tests (rules, validator, agents) | 205/205 pass (16 Dec) | `dotnet test tests/CoreTests` |
 | Unity PlayMode tests | 13/13 pass (11 Dec, offline) | `unity/Assets/Tests/PlayMode` |
 | NPC truth leakage (24 attacks × 2 NPCs) | 0/48 (11 Dec) | `baselines/20261211-injection-gptoss20b/`, PROMPT_LOG P-014 |
 | Case JSON valid (prompt v0) | 4/5 | `baselines/baseline-v0-pollinations/` |

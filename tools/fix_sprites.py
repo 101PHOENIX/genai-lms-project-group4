@@ -25,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -45,6 +46,58 @@ CANVAS_H = 1200
 SPRITE_W = 900  # width of the other characters' canvases before the margin
 MARGIN = 24  # transparent pixels kept free on the left, right and top
 SOLID = 120
+EDGE = 3  # pixels of soft edge measured from the removed background
+SPECK_REACH = 4  # a white speck this close to the background is background too
+HOLE_MIN = 0.001  # enclosed white area, as a share of the image, that counts as background
+
+
+def cut_out_with_holes(img: Image.Image) -> Image.Image:
+    """import_art.cut_out, plus the white background enclosed by the figure (between an arm and the
+    body). cut_out only removes white connected to the border, so those gaps stayed white.
+    Small white areas (teeth, eye highlights, shirt) are kept: a hole must cover at least
+    HOLE_MIN of the image."""
+    rgb = np.asarray(img.convert("RGB")).astype(np.float32)
+    lo = rgb.min(axis=2)
+    spread = rgb.max(axis=2) - lo
+    near_white = (lo >= 232) & (spread <= 24)
+    labels, n = ndimage.label(near_white)
+    border = set(np.unique(np.concatenate([labels[0], labels[:, 0], labels[:, -1]]))) - {0}
+    sizes = ndimage.sum(near_white, labels, range(1, n + 1))
+    holes = [i + 1 for i, s in enumerate(sizes) if s >= HOLE_MIN * lo.size and (i + 1) not in border]
+    bg = np.isin(labels, list(border | set(holes)))
+    # Specks: paper trapped in a notch between strands of hair, too small to count as a hole.
+    # Pure white and right next to the background; teeth and highlights sit inside the ink.
+    near_bg = ndimage.binary_dilation(bg, iterations=SPECK_REACH)
+    for i in range(1, n + 1):
+        if i in border or i in holes:
+            continue
+        part = labels == i
+        if (near_bg & part).any() and lo[part].mean() >= 245:
+            bg |= part
+    # Drop stray single background pixels inside the figure, but keep the thin slivers of paper in
+    # the notches between hair strands and pages: they touch the open background.
+    opened = ndimage.binary_opening(bg, iterations=1)
+    bg = opened | (bg & ndimage.binary_dilation(opened, iterations=2))
+    # Soft edge without a light halo. The art is outlined in black ink, so an edge pixel is ink
+    # blended with the white paper: it takes the colour of the nearest solid pixel inside the
+    # figure, and its opacity is how far it is from white relative to that colour. (cut_out kept
+    # the pixel's own colour, which left a pale one-pixel line from the white and JPEG ringing.)
+    band = ndimage.binary_dilation(bg, iterations=EDGE) & ~bg
+    core = ~bg & ~band
+    lum = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    _, (iy, ix) = ndimage.distance_transform_edt(~core, return_indices=True)
+    inner = rgb[iy, ix]
+    inner_lum = lum[iy, ix]
+    soft = np.clip((255.0 - lum) / np.maximum(255.0 - inner_lum, 40.0), 0.0, 1.0)
+    alpha = np.where(bg, 0.0, np.where(band, soft, 1.0))
+    rgb = np.where(band[..., None], inner, rgb)
+    # Last pass: a light pixel touching the background and surrounded by ink is a speck of paper
+    # left at the tip of a notch (JPEG noise kept it out of the masks above).
+    out_lum = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    clear = ndimage.binary_dilation(alpha < 0.05, iterations=2)
+    inky = ndimage.uniform_filter(((out_lum < 90) | (alpha < 0.05)).astype(np.float32), size=5) > 0.75
+    alpha = np.where(clear & inky & (out_lum > 150) & (alpha > 0), 0.0, alpha)
+    return Image.fromarray(np.dstack([rgb, alpha * 255.0]).round().astype(np.uint8), "RGBA")
 
 
 def solid_box(a: np.ndarray) -> tuple[int, int, int, int]:
@@ -63,7 +116,7 @@ def head_x(a: np.ndarray) -> float:
 def rebuild_pablo() -> None:
     figures = {}
     for expr, name in PABLO_FILES.items():
-        img = import_art.cut_out(Image.open(PABLO_SRC / name))
+        img = cut_out_with_holes(Image.open(PABLO_SRC / name))
         a = np.asarray(img)[:, :, 3]
         x0, y0, x1, y1 = solid_box(a)
         img = img.crop((0, y0, img.width, y1 + 1))  # top of the head to the bottom edge

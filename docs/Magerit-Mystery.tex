@@ -145,7 +145,7 @@ How the game was made & \entry{history}{Earlier versions}\sep\entry{workflow}{Wo
 \textbf{5}\enspace Task division and integration & \entry{workflow}{Workflow}\sep\entry{team}{Team and responsibilities}\\
 Instructions for running the code & \entry{run}{Installation and checks}\\
 Declaration & \entry{team}{Group 4 declaration}\\
-Annex & \entry{annex}{Self-critique follow-up}\\
+Annex & \entry{annex}{Self-critique follow-up}\sep\entry{gallery}{Earlier images}\\
 \bottomrule
 \end{tabularx}\par}
 
@@ -330,25 +330,25 @@ Each verdict explains the motive. Survivors carry over, trust and evidence reset
 \lead{The game began as a Spanish prompt in a Gemini chat, with one model playing the host, the narrator and every suspect. Each later version moved another job out of the prompt and into code.}
 
 {\smalltab\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\linewidth}{@{}L{24mm}L{19mm}Y@{}}
+\begin{tabularx}{\linewidth}{@{}L{24mm}Y@{}}
 \toprule
-\thd{Version}&\thd{Date}&\thd{What changed}\\
+\thd{Version}&\thd{What changed}\\
 \midrule
-Pre-v0.1 & Before 18 Nov & A chat RPG for two players and eight suspects with talents. Typing \texttt{<<INICIAR JUICIO ESCOLAR>>} opened the trial.\\
-Pre-v0.2 & Before 18 Nov & A hidden solution written in base64, one or two false leads, a \texttt{<<VOTACION>>} gate, d6 action tiers and rounds $=\lceil S/X\rceil+2$.\\
-Project brief & 18 Nov & One Detective and nine students, three case types, seven rounds, word limits per roll, trust from −2 to +2, five pairs (P-015).\\
-v0 & 23–25 Nov & C\# rules with tests, Unity screens built in code, an offline Game Master and the hand-written sample case.\\
-v1 & 26 Nov & Real portraits and rooms, an LLM case writer with validation and one repair turn, the first dialogue prompt.\\
-v2 & 2 Dec & Plot, dialogue, Host and music agents on local Ollama; music, effects and intro; live images with FLUX.2 klein 4B.\\
-v3 & 10–11 Dec & Action points per roll, a new interface, an audit against the brief and the injection test.\\
-Final & 15 Dec & Local models only, checks for invented names and non-English replies, event reactions and the Codex review.\\
+Pre-v0.1 & A chat RPG for two players and eight suspects with talents. Typing \texttt{<<INICIAR JUICIO ESCOLAR>>} opened the trial.\\
+Pre-v0.2 & A hidden solution written in base64, one or two false leads, a \texttt{<<VOTACION>>} gate, d6 action tiers and rounds $=\lceil S/X\rceil+2$.\\
+Project brief & One Detective and nine students, three case types, seven rounds, word limits per roll, trust from −2 to +2, five pairs (P-015).\\
+v0 & C\# rules with tests, Unity screens built in code, an offline Game Master and the hand-written sample case.\\
+v1 & Real portraits and rooms, an LLM case writer with validation and one repair turn, the first dialogue prompt.\\
+v2 & Plot, dialogue, Host and music agents on local Ollama; music, effects and intro; live images with FLUX.2 klein 4B.\\
+v3 & Action points per roll, a new interface, an audit against the brief and the injection test.\\
+Final & Local models only, checks for invented names and non-English replies, event reactions and the Codex review.\\
 \bottomrule
 \end{tabularx}\par}
 
 \sub{What the chat prototypes taught us}
 In the chat versions the same context held the solution and refereed the game. The model drifted on word counts, ignored the dice tiers, forgot how each suspect felt about the players and could name the culprit at any moment. The brief kept the design: talents that open clues, a trial that uses only what was found, survivors carried into the next case and a final twist. What it changed was who enforces the rules. The secret went into a case file the conversation never sees, and dice, word limits, rounds and trust went into C\#. With a single player the survivor count also drops evenly, from ten to eight, six and four.
 
-\idea{THE LOST TURN}{A roll of 1 already lost the turn in pre-v0.2. A balance change on the morning of 15 December gave every roll at least two points, and the Codex review that afternoon put the original rule back, with a 1 in round 7 going straight to the trial (chapter~\chapref{aidev}).}
+\idea{THE LOST TURN}{A roll of 1 already lost the turn in pre-v0.2. A late balance change gave every roll at least two points, and the Codex review put the original rule back, with a 1 in round 7 going straight to the trial (chapter~\chapref{aidev}).}
 \refs{\src{docs/initial_prompts_pre_v0.md}{Pre-v0 prompts, verbatim}\sep\src{GenAI - Videogame.pdf}{Project brief}\sep\src{PROMPT_LOG.md}{P-015}\sep\src{ITERATION_LOG.md}{Iteration log}}
 
 \chapterpage{HOW IT WAS MADE}{WORKFLOW}{Five pairs, one contract}{workflow}
@@ -359,7 +359,7 @@ In the chat versions the same context held the solution and refereed the game. T
     font=\sffamily\fontsize{8.2}{9.8}\selectfont},
   dark/.style={box,fill=night,draw=night,text=white},
   arr/.style={-latex,line width=.9pt,color=rose}]
-  \node[dark,text width=160mm] (brief) at (85,0) {\textbf{\color{ice}Project brief, 18 Nov (P-015)}};
+  \node[dark,text width=160mm] (brief) at (85,0) {\textbf{\color{ice}Project brief (P-015)}};
   \node[box,text width=160mm] (con) at (85,-9) {\textbf{\color{teal}Shared contracts}\quad \texttt{game\_context.json}\enspace·\enspace\texttt{sample\_case.json}\enspace·\enspace\texttt{dialogue/schema.py}\enspace·\enspace style templates (P-016)};
   \node[box,text width=25mm] (p17) at (17,-21) {\textbf{\color{rose}1 Narrative}};
   \node[box,text width=25mm] (p51) at (51,-21) {\textbf{\color{rose}2 Visual art}};
@@ -382,13 +382,13 @@ In the chat versions the same context held the solution and refereed the game. T
 1\enspace Narrative\newline Alba, Doruk & Eight requests to Claude in a chat that had the brief and the repository, each one after a test case or a reply went wrong. The last asked how to stop a player from simply asking who did it; the answer was to send each student only their own alibi, secret and permitted clues. & Cast and rooms, sample case, case prompts v0–v4, dialogue, plot, Host and reaction prompts\\[2pt]
 2\enspace Visual art\newline Jesús J., Mario & ChatGPT image generation, starting from a photo of each member and a style reference. A neutral portrait came first; crying, nervous and angry versions were made with it attached. Rooms came from one template and were compared side by side. & 40 portraits, 11 rooms, then 10 bedrooms and the crime-scene background\\[2pt]
 3\enspace Audio\newline Andrea, Ángela & ACE-Step 1.5 and Stable Audio 3 in Colab, through their own Audio Studio app. It checked each take for loudness, silence, clipping and loop seams, and a person approved or rejected it. All the music was finished before release. & 5 loops, 2 ending cues, 8 effects, the music agent’s prompt, the intro with pair 4\\[2pt]
-4\enspace Unity\newline Borja, Marco & Claude Code and OpenAI Codex, in three phases (next chapter). & The client, C\# rules, 202 tests\\[2pt]
+4\enspace Unity\newline Borja, Marco & Claude Code and OpenAI Codex, in three phases (next chapter). & The client, C\# rules, 205 tests\\[2pt]
 5\enspace Integration\newline Pablo, Jesús V. & Pablo turned the chat prototypes into the brief and wrote the base art templates, the Host candidates and the map (P-015, P-016). Jesús V. compared the image models, wrote the injection set and set up CI. & Brief and task split, templates, Host and map, image-model choice (P-006), CI\\
 \bottomrule
 \end{tabularx}\par}
 
 \sub{Checkpoints and records}
-On 18 November the concept, the pairs and the repository were in place, with Doruk as administrator. By 25 November each pair had a working slice, and the simulated jury reviewed the design. On 2 December six pull requests were merged and everything ran together; from 3 to 15 December there were no classes, and the time went into the audit, fixes and this report. Every prompt change has an entry in the prompt log, every model or pipeline change a row with its before-and-after figure in the iteration log, and raw outputs are kept in \texttt{baselines/}. The 108 prompts typed to coding assistants are listed at the end of the iteration log.
+The work started with the concept, the pairs and the repository in place, with Doruk as administrator. Next, each pair built a working slice, and the simulated jury reviewed the design. Then six pull requests were merged and everything ran together; the remaining time went into the audit, fixes and this report. Every prompt change has an entry in the prompt log, every model or pipeline change a row with its before-and-after figure in the iteration log, and raw outputs are kept in \texttt{baselines/}. The 108 prompts typed to coding assistants are listed at the end of the iteration log.
 \refs{\src{docs/TASK_DISTRIBUTION.md}{Task distribution}\sep\src{.github/workflows/ci.yml}{CI}\sep\href{\repo/tree/audio}{Audio Studio branch}\sep\src{PROMPT_LOG.md}{Prompt log}\sep\src{ITERATION_LOG.md}{Iteration log}}
 
 \chapterpage{HOW IT WAS MADE}{PAIR 4\quad / \quad UNITY ENGINE AND UI}{Building the client with AI assistants}{aidev}
@@ -399,23 +399,23 @@ On 18 November the concept, the pairs and the repository were in place, with Dor
 \toprule
 \thd{Phase}&\thd{What was built}&\thd{Core tests}\\
 \midrule
-1\enspace Placeholders\newline 23–25 Nov & Dice, word limits, trust and the seven-round session in plain C\#; a state-machine controller; every screen built in code; an offline Game Master behind the interfaces the models would later use; the autopsy. & 30, then 46\newline PlayMode 3/3\\
-2\enspace Real resources\newline 26 Nov–10 Dec & The LLM case writer with C\# validation and one repair turn; art and audio importers; four agents with their own models; Ollama warm-up (227 s cold, 5.7 s warm); intro; live images; loading screen. & 99, then 122\\
-3\enspace Iterations\newline 2–15 Dec & Animated dice and expressions, action points, audit fixes, the injection test, event reactions, the name guard, English-only replies and the Codex review. & 164, then 202\newline PlayMode 13/13\\
+1\enspace Placeholders & Dice, word limits, trust and the seven-round session in plain C\#; a state-machine controller; every screen built in code; an offline Game Master behind the interfaces the models would later use; the autopsy. & 30, then 46\newline PlayMode 3/3\\
+2\enspace Real resources & The LLM case writer with C\# validation and one repair turn; art and audio importers; four agents with their own models; Ollama warm-up (227 s cold, 5.7 s warm); intro; live images; loading screen. & 99, then 122\\
+3\enspace Iterations & Animated dice and expressions, action points, audit fixes, the injection test, event reactions, the name guard, English-only replies and the Codex review. & 164, then 205\newline PlayMode 13/13\\
 \bottomrule
 \end{tabularx}\par}
 
 \sub{Claude Code and Codex}
-Most of the code was written with Claude Code: 106 prompts in 11 sessions between 18 November and 15 December, with the brief, the repository and the other pairs’ files as context. That took 266 million tokens over 1,330 model calls, 98\% of them cached rereads of the conversation. OpenAI Codex was used in one session on 15 December, with two prompts, as an independent review. Three of the Claude Code prompts:
+Most of the code was written with Claude Code: 106 prompts in 11 sessions, with the brief, the repository and the other pairs’ files as context. That took 266 million tokens over 1,330 model calls, 98\% of them cached rereads of the conversation. OpenAI Codex was used in one session, with two prompts, as an independent review. Three of the Claude Code prompts:
 
-\quoteinput{CLAUDE CODE \quad / \quad 18 NOV, 25 NOV, 2 DEC}{“With the pdf document, create a plan for 2/3 weeks with baselines, improvements, kpis and start making progress based on that.”\par\vspace{3pt}
+\quoteinput{CLAUDE CODE \quad / \quad THREE PROMPTS}{“With the pdf document, create a plan for 2/3 weeks with baselines, improvements, kpis and start making progress based on that.”\par\vspace{3pt}
 “A falta de la infraestructura, que es algo que te vamos a poner con placeholders, quiero que programes con Unity las interacciones, la interfaz del videojuego base… Considera la idea, no cómo queda al final.”\par\vspace{3pt}
-“haz lo que consideres, pero que tarde poco. Crees que merece la pena meter un video introductorio mientras carga la partida”}
+“pon el video al principio cuando esté creando el caso, que se ejecute al instante”}
 
 The third prompt started the latency plan of chapter~\chapref{creativity}: the story arc is written during character selection and the first case while the intro plays. The Codex review (“revisa bugfixes del videojuego, UI y música”) ran the 202 tests and found music and voices playing over the intro, the previous case’s clues reaching the music agent and skill toggles carried into the next round. It also put back the lost turn on a 1.
 
 \sub{Marco’s part}
-Marco uploaded the Unity project and the submission instructions to the group repository on 3 December. On 10 December he benchmarked FLUX.2 klein 4B in the game and wrote the four Ollama model profiles, and on 15 December he limited text generation to local models and extended the setup installer. The resulting architecture is in chapter~\chapref{integration}.
+Marco uploaded the Unity project and the submission instructions to the group repository. He then benchmarked FLUX.2 klein 4B in the game and wrote the four Ollama model profiles, and finally he limited text generation to local models and extended the setup installer. The resulting architecture is in chapter~\chapref{integration}.
 \refs{\src{tokens/CLAUDE_CODE_TOKENS.md}{Claude Code prompts and tokens}\sep\src{tokens/CODEX_PROMPTS.md}{Codex session}\sep\folder{tests/CoreTests}{Core tests}\sep\src{tools/ollama/setup_ollama.ps1}{Setup installer}}
 
 
@@ -642,7 +642,7 @@ The style block grew out of the base templates written by pair 5 before the art 
 \lead{A case can put an unfamiliar object in a familiar room. The artists provide the room. When image generation is enabled, the case supplies the object.}
 
 \noindent\pic{.188}{obj01_r1.jpg}\hfill\pic{.188}{obj02_r1.jpg}\hfill\pic{.188}{obj03_r1.jpg}\hfill\pic{.188}{obj04_r1.jpg}\hfill\pic{.188}{obj05_r1.jpg}\par
-\captionline{Image test, 10 December}{Five saved FLUX.2 klein 4B outputs for a button, key, vial, phone and note. These test objects are independent of the library case.}
+\captionline{Image test}{Five saved FLUX.2 klein 4B outputs for a button, key, vial, phone and note. These test objects are independent of the library case.}
 
 \sub{Illustrations that can arrive late}
 The image queue requests the scene first and then the key clues. The scene combines the student’s appearance, the location and a description of the incident. A clue uses a close-up composition. The fixed style, framing and exclusion of labels keep the images readable beside the text.
@@ -790,7 +790,7 @@ Truncated output & 1/5 & 2/5\\
 
 The checklist fixed what a specific rule can name, but not output length or a closed vocabulary. The next steps moved into code: validation, a repair turn that feeds the exact validator errors back to the model, and an offline case if both attempts fail. Version 2 added the autopsy. Version 3 tied clues to the real cast, rooms and skills. Version 4 added the story arc and previous cases.
 
-\sub{Local dialogue models on 15 December}
+\sub{Local dialogue models}
 Eight questions to Alba per configuration, half in Spanish. Putting stable fields first in the payload lets Ollama reuse prior work.
 
 {\smalltab
@@ -804,7 +804,7 @@ Eight questions to Alba per configuration, half in Spanish. Putting stable field
 \bottomrule
 \end{tabularx}\par}
 The 7B profile kept every answer in English, so dialogue stays on it; reordering cut its reply time from about 25 s to 14.1 s.
-\refs{\src{PROMPT_LOG.md}{Prompt log, P-002 to P-005}\sep\src{ITERATION_LOG.md}{15 December tests}\sep\folder{baselines}{Saved runs}\sep\src{tools/validate_case.py}{Validator}}
+\refs{\src{PROMPT_LOG.md}{Prompt log, P-002 to P-005}\sep\src{ITERATION_LOG.md}{Dialogue model tests}\sep\folder{baselines}{Saved runs}\sep\src{tools/validate_case.py}{Validator}}
 
 \chapterpage{CRITERION 2 \quad / \quad ITERATION}{MODEL CHOICES}{Choosing models with measurements}{models}
 \lead{Each model in the game was picked after a small, saved comparison. The samples are small, so we read them as a direction, and each decision says what the numbers could and could not show.}
@@ -829,7 +829,7 @@ FLUX.1 schnell & 3/5 & 3.8 s & low & Refused a key and a phone as NSFW; weakest 
 \toprule
 \thd{Agent}&\thd{What we measured or saw}&\thd{Change}&\thd{Entry}\\
 \midrule
-Dialogue & Llama 3.2 3B: 9.6 s and contradicted the student’s own alibi; Qwen 2.5 3B: 6.4 s and kept it. & Qwen first; on 15 December the 7B profile replaced it for English-only replies (previous page). & P-007\\
+Dialogue & Llama 3.2 3B: 9.6 s and contradicted the student’s own alibi; Qwen 2.5 3B: 6.4 s and kept it. & Qwen first; the 7B profile later replaced it for English-only replies (previous page). & P-007\\
 Plot & The arc took about 55 s on a CPU laptop. & Requested when the player opens character selection, so it is written while they choose. & P-008\\
 Host & A 1.5B model copied speaker tags: “HOST: HOST: …”. & Host lines removed from the history sent to models; tags stripped from replies. & P-009\\
 Music & A local model can take up to the 15 s cap. & A rule table picks a track at once; the agent may refine it; a track outside \texttt{allowed} is ignored. & P-010\\
@@ -923,11 +923,11 @@ Audio & 5 loops, 2 ending cues, 8 effects, a 31.5 s intro\\
 \toprule
 \thd{Check}&\thd{Result}&\thd{Scope and interpretation}\\
 \midrule
-Core rules, .NET & \textbf{202/202} & Rerun on 15 December. Includes case validation, dialogue checks, reactions, turns and progression.\\[2pt]
-Unity PlayMode & \textbf{13/13} & Offline suite, run on 15 December. Screens and controller through a game.\\[2pt]
+Core rules, .NET & \textbf{205/205} & Rerun on the final version. Includes case validation, skills that open clues, dialogue checks, reactions, turns and progression.\\[2pt]
+Unity PlayMode & \textbf{13/13} & Offline suite, run on the final version. Screens and controller through a game.\\[2pt]
 Sample case & \textbf{Passed} & A Unity replay reached the expected verdict. The sample passed the Python validator.\\[2pt]
 Dialogue disclosure & \textbf{0/48} & Historical attack set (chapter~\chapref{injection}). Six requests handled locally, 42 by the model.\\[2pt]
-Live images & \textbf{5/5} & Five 512-pixel test images on 10 December. Median time 5.58 s. Success means a returned image.\\[2pt]
+Live images & \textbf{5/5} & Five 512-pixel test images. Median time 5.58 s. Success means a returned image.\\[2pt]
 Local case writing & \textbf{0/1 valid} & One saved Ollama run took 568.8 s. The JSON parsed but lacked the required accomplice field.\\
 \bottomrule
 \end{tabularx}\par}
@@ -1014,7 +1014,7 @@ A local 7B model takes about 55 s for an arc & Request it during character selec
 The pairs worked in parallel against fixed contracts instead of waiting for each other. The narrative pair supplied \src{narrative/sample_case.json}{\texttt{sample\_case.json}}, a complete hand-written case, before the live generator was dependable; the validator and the Unity code follow its shape. \src{dialogue/schema.py}{\texttt{dialogue/schema.py}} fixes the shape of a student’s reply. The same identifiers linked rooms to backgrounds, speakers to expressions and discoveries to evidence cards, so the integration pair could replace individual services and compare outputs while the rules stayed stable. Continuous integration validates the sample case and runs the rule tests on every pull request.
 
 \sub{Project record}
-Up to the reviewed version, the repository holds \commitcount{} made between 18 November and 15 December 2026 by eight Git accounts; the art and audio pairs also handed over files through pull requests from their own branches. The team column of the \src{ITERATION_LOG.md}{iteration log} and the signatures in the \src{PROMPT_LOG.md}{prompt log} record which pair made each change. The \folder{baselines}{experiment archive} contains the saved outputs.
+Up to the reviewed version, the repository holds \commitcount{} by eight Git accounts; the art and audio pairs also handed over files through pull requests from their own branches. The team column of the \src{ITERATION_LOG.md}{iteration log} and the signatures in the \src{PROMPT_LOG.md}{prompt log} record which pair made each change. The \folder{baselines}{experiment archive} contains the saved outputs.
 
 \textbf{Source code}\quad\href{\repo}{\sffamily github.com/101PHOENIX/genai-lms-project-group4}\par\textbf{Reviewed version}\quad\href{\repo/tree/\revision}{\texttt{main} at \texttt{\shortrev}}
 \idea{GROUP 4 DECLARATION}{We declare that this work has been done by the members of Group 4 listed above for the GenAI \& LMs course, and that it has not been submitted, in whole or in part, for evaluation in any other course.}
@@ -1059,7 +1059,7 @@ Use the .NET 10 SDK for the first command and Python 3 for the others; the last 
 
 % ---------------------------------------------------------------- ANNEX
 \chapterpage{ANNEX}{SELF-CRITIQUE FOLLOW-UP}{What we did with each objection}{annex}
-\lead{On 25 November we wrote a simulated jury of five reviewers that scored the project against the brief. Its four technical reviewers raised 23 objections. On 15 December: 13 done, 5 partly done, 4 open, 1 waiting for a measurement.}
+\lead{Halfway through the project we wrote a simulated jury of five reviewers that scored the project against the brief. Its four technical reviewers raised 23 objections. At submission: 13 done, 5 partly done, 4 open, 1 waiting for a measurement.}
 
 {\fontsize{8.4}{10}\selectfont\sffamily\renewcommand{\arraystretch}{1.12}\setlength{\tabcolsep}{4pt}
 \begin{tabularx}{\linewidth}{@{}L{21mm}L{47mm}L{13mm}Y@{}}
@@ -1096,6 +1096,69 @@ Art, audio, UX & Almost nothing is produced & \done & 40 portraits, every room a
 \end{tabularx}\par}
 {\sffamily\fontsize{9}{11}\selectfont\color{ash} Low-priority points are still open: trust farming, a single difficulty, the lexical word filter and accessibility. A fifth “surprised” expression now reuses the nervous portrait.\par}
 
-\refs{\src{docs/SELF_CRITIQUE_FOLLOWUP.md}{Full follow-up table}\sep\src{docs/self_critique_jury.pdf}{Self-critique, 25 November}\sep\src{docs/SUBMISSION.md}{Submission outline}}
+\refs{\src{docs/SELF_CRITIQUE_FOLLOWUP.md}{Full follow-up table}\sep\src{docs/self_critique_jury.pdf}{Self-critique}\sep\src{docs/SUBMISSION.md}{Submission outline}}
+
+% ---------------------------------------------------------------- ANNEX: EARLIER IMAGES
+\chapterpage{ANNEX}{EARLIER IMAGES}{How the game looked before}{gallery}
+\lead{These are images we kept from earlier versions of the game, set next to what replaced them. Every “before” picture comes from the repository’s saved baselines, its history or the team’s working files.}
+
+\sub{Live evidence images, first attempt (P-004)}
+\noindent\pic{1}{annex_pollinations.jpg}\par
+\captionline{Pollinations, free tier, v0}{Four of the six images saved from the second run, for the sample case. Left to right, the prompts asked for an unconscious boy between library shelves, an exam paper with two handwritings, a black apron button on a wooden floor, and a library ledger with a torn page. The model drew a girl reading, a box, a headless hooded figure and a photo of a book. Every image carries a watermark although the request set \texttt{nologo=true}.}
+Only 2 of 6 requests succeeded on the first day and 6 of 11 on the second, before the service answered 503 to every request. The style prefix was already the same as today, so these failures came from the model and the free tier, not from the prompt wording.
+
+\sub{The same object across models (P-006)}
+\noindent\pic{1}{annex_bottle.jpg}\par
+\captionline{“A shattered glass vial with drops of neon pink liquid”}{Left to right: FLUX.1 schnell, FLUX.2 klein 9B and klein 4B in the model comparison, then klein 4B in the final benchmark. Same evidence prefix and suffix in every request.}
+FLUX.1 schnell lost the spotlight and the ink outlines and drew a lipstick. Both klein models kept the style block; 4B was chosen for cost (chapter~\chapref{models}). By the last run the pink liquid had become a puddle that reads as a spill, and the five test images all came back.
+
+\idea{WHAT THE FIRST IMAGES TAUGHT US}{The prompt could fix the style, but not the provider. Changing the model did more than any extra sentence, and the game was built never to wait for an image.}
+\refs{\src{PROMPT_LOG.md}{P-004, P-006}\sep\folder{baselines/20261125-1331-images}{Pollinations run}\sep\folder{baselines/20261202-1740-images-cloudflare}{Model comparison}\sep\folder{baselines/20261210-1053-images-cloudflare}{Final benchmark}}
+
+\contpage{ANNEX}{\thechap\quad / \quad EARLIER IMAGES, CONTINUED}{Characters and the Host}
+\lead{The cast was drawn early and kept. What changed was everything around each portrait: backgrounds, stray white pixels, props and hands.}
+
+{\centering\pic{.62}{annex_cast_v1.jpg}\par}
+\captionline{The first cast sheet}{The art pair’s working file, with every student on the white background the template asked for. The engineer was still labelled Serafettin; in the game he is Doruk.}
+
+\noindent\begin{minipage}[t]{.47\linewidth}\vspace{0pt}
+\pic{1}{annex_andrea.jpg}
+\captionline{White in the hair}{First Unity import (left) and final sprite (right). Removing the white background also left white patches between strands. Prompt: “andreas hair also has that in her hair, do a tighter cleanup”.}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\linewidth}\vspace{0pt}
+{\centering\pic{.80}{annex_marco.jpg}\par}
+\captionline{Marco’s star and candle}{The first sprite had a large starfish-like star on his head and a hand that did not hold the candle. Prompts: “fix marco neutral as he is not handling the candle” and “also delete the big star in his head, do it smaller”.}
+\end{minipage}\par
+
+\sub{The Host (P-016)}
+{\centering\pic{.72}{annex_host.jpg}\par}
+\captionline{Generated concept and game sprite}{The selected gargoyle as it came from the image model, on white with a smoke puff (left), and the cleaned transparent sprite on the game’s night background (right).}
+\refs{\src{PROMPT_LOG.md}{P-016}\sep\folder{menu_photos}{Host and map originals}\sep\folder{unity/Assets/Resources/Characters}{Final sprites}\sep\src{tools/fix_sprites.py}{Sprite cleanup}}
+
+\contpage{ANNEX}{\thechap\quad / \quad EARLIER IMAGES, CONTINUED}{The map, the intro and the numbers}
+\lead{Two screens changed the most between versions: the school map, which became interactive, and the intro, which was rebuilt around the cast.}
+
+\noindent\pic{.484}{annex_map_raw.jpg}\hfill\pic{.484}{play-map.jpg}\par
+\captionline{Map as generated and map in play}{The floor plan was prompted with no text so that Unity could add the room labels, the buttons and the crime-scene marker on top (right).}
+
+\noindent\pic{.484}{annex_intro_v1.jpg}\hfill\pic{.484}{annex_intro_final.jpg}\par
+\captionline{First intro and final intro}{The first 30 s intro (left) panned over the game’s art under the Director’s lines. The final 31.5 s intro (right) gives each student a title card and ends on the question of the case. Prompt: “quiero que actualices con esos personajes la intro Y LA HAGAS ÉPICA, de manera que enganche al espectador al momento.”}
+
+\sub{Then and now}
+{\smalltab\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{@{}L{34mm}YY@{}}
+\toprule
+\thd{Part}&\thd{First measured}&\thd{Final version}\\
+\midrule
+Live images & Pollinations: 2/6 returned, off-style, watermarked & FLUX.2 klein 4B: 5/5 returned, median 5.58 s\\
+Core rule tests & 57 passing (v1) & 205/205, plus 13/13 in PlayMode\\
+Local NPC reply & 227 s with a cold model & 5.7 s once warmed on the title screen; 14.1 s on the English-only 7B profile\\
+Prompt injection & Not measured & 0 of 42 model replies disclosed the case\\
+Host and map & Missing; trials with other tools were off-style & Gargoyle Host with three expressions and an interactive map\\
+Audio & Silence & 5 loops, 2 ending cues, 8 effects and the intro\\
+Case generator & Valid JSON 4/5, logic checks 0/5 & Validator, one repair turn and an offline case; the v4 multi-run measurement is still missing\\
+\bottomrule
+\end{tabularx}\par}
+\refs{\src{ITERATION_LOG.md}{Iteration log}\sep\src{tools/make_intro_video.py}{First intro}\sep\src{tools/make_epic_intro.py}{Final intro}\sep\src{data/visuals/map.jpg}{Map draft}}
 
 \end{document}
